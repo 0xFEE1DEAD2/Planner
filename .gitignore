@@ -1,0 +1,33 @@
+# Accounts and entries: never publish these
+data/*
+!data/.gitkeep
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+planner-2027-backup*.json
+planner-backup*.json
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.pem
+*.key
+
+# Logs and dependencies
+*.log
+node_modules/
+
+# Editors, operating systems and sync tools
+.vscode/
+.idea/
+.claude/
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+*conflicted copy*
+.sync_*.db

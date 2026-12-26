@@ -1,0 +1,11 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Create a Planner account</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<link rel="stylesheet" href="/fonts.css"><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/login.css"><script src="/theme.js"></script></head><body><div id="art"></div>
+<form method="post" action="/register"><h1>New account</h1><p id="msg" role="alert"><!--msg--></p>
+<label>Name<input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="40"></label>
+<label>Password<input id="password" name="password" type="password" autocomplete="new-password" required minlength="12" maxlength="200" aria-describedby="hint"></label><p id="hint">At least 12 characters.</p>
+<label>Password again<input id="repeat" name="repeat" type="password" autocomplete="new-password" required maxlength="200"></label>
+<button>Create account</button><p class="alt">Already have an account? <a href="/">Sign in</a></p></form>
+<script src="/scene.js"></script><script src="/login.js"></script></body></html>

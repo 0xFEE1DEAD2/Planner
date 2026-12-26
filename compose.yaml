@@ -1,0 +1,35 @@
+services:
+  planner:
+    image: node:24-alpine
+    container_name: planner
+    command: node /app/server.js
+    user: "1000:1000"
+    restart: unless-stopped
+    init: true
+    environment:
+      PORT: 8027
+      DATA_DIR: /data
+      NODE_OPTIONS: --disable-warning=ExperimentalWarning
+    volumes:
+      - ./app:/app:ro      # the website's code, read-only
+      - ./data:/data       # your entries and login
+    # Only this machine can reach the port. Strangers and the rest of the LAN can't.
+    ports:
+      - "127.0.0.1:8027:8027"
+    networks:
+      - tunnel
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8027/healthz"]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+
+networks:
+  tunnel:
+    # The Docker network that cloudflared is on. Its name goes in .env
+    name: ${TUNNEL_NETWORK:?Put the name of the cloudflared network in .env}
+    external: true

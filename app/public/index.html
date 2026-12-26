@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Planner</title>
+<meta name="description" content="A planner with year, month, week, goals and detox views.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/fonts.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-192.png">
+<meta name="theme-color" content="#232c58">
+<script src="/theme.js"></script>
+<style>
+/* One landscape per month sets the colour; everything else stays quiet white (or night). */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#13141d);--ink:light-dark(#1b1c2b,#eeeef4);--dim:light-dark(#5d5f72,#a5a7ba);--line:light-dark(#e3e3ea,#2d2f3f);--soft:light-dark(#f5f4f7,#1c1e2a);--red:light-dark(#c2273d,#ff8d97);--acl:#232c58;--acd:#f2a68c;--ac:light-dark(var(--acl),var(--acd));--on:light-dark(#fff,#13141d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Figtree Variable",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Familjen Grotesk Variable",system-ui,sans-serif;line-height:1.05;margin:0;font-weight:700}
+h1{font-size:clamp(40px,8vw,52px);letter-spacing:-.02em}h2{font-size:24px}h3{font-size:18px}p{margin:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}
+.dim{color:var(--dim)}.btn{min-height:44px;padding:0 18px;border-radius:22px;background:var(--ac);color:var(--on);font-weight:600}.btn.q{background:var(--soft);color:var(--ink)}.btn.del{background:none;color:var(--red)}
+input,textarea,select{width:100%;font-size:16px;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--bg);padding:9px 12px}
+textarea{display:block;resize:vertical;line-height:1.6}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.top{position:sticky;top:0;z-index:5;background:var(--bg)}
+.top .wrap{display:flex;align-items:center;gap:8px;height:58px}
+.top b{font:700 20px "Familjen Grotesk Variable",sans-serif;margin-right:auto}
+.top button{height:44px;padding:0 13px;border-radius:22px;font-weight:600;color:var(--dim)}
+.top button svg{display:none}
+.top button[aria-current=true]{background:var(--ac);color:var(--on)}
+@media(max-width:520px){.top b{display:none}.top .wrap{gap:0;justify-content:space-between}.top button{padding:0 10px}.top button span{display:none}.top button svg{display:block}}@media(max-width:400px){.top button{padding:0 6px;font-size:15px}}
+#say{padding-block:9px;background:var(--soft);font-size:14px}#say:empty{display:none}
+</style>
+<header class="top"><nav class="wrap" aria-label="Views"><b id="yr"></b><button data-v="year">Year</button><button data-v="month">Month</button><button data-v="week">Week</button><button data-v="goals">Goals</button><button data-v="detox">Detox</button><button data-v="settings" aria-label="Settings"><span>Settings</span><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="3"/><circle cx="8" cy="17" r="3"/></svg></button></nav></header>
+<div id="say" class="wrap" role="status"></div>
+<style>
+.hero{position:relative;height:clamp(250px,38vh,360px);overflow:hidden;color:var(--ht)}
+.hero>svg{position:absolute;inset:0;width:100%;height:100%}
+.hero .wrap{position:relative;padding-top:clamp(20px,4vw,34px);display:flex;gap:10px;align-items:flex-start}
+.hero .t{margin-right:auto}.hero p{font-weight:600;margin-top:6px}
+.nav{width:46px;height:46px;border-radius:50%;background:#ffffffd9;color:#1b1c2b;display:grid;place-items:center;flex:none}
+.nav:disabled{opacity:.35}.nav svg{width:20px;height:20px}
+.sun{background:#141a3a;color:#fff;padding-top:clamp(20px,4vw,34px)}
+.sun .wrap{display:flex;gap:10px;align-items:flex-start}.sun .t{margin-right:auto}
+.sun .wx{padding:18px max(16px,4vw) 22px;border-top:1px solid #ffffff2e}.wx h2{font-size:20px}.sun .wx p{margin:0}.wx .tmp{display:flex;align-items:center;gap:10px;margin:6px 0}.wx .tmp svg{width:52px;height:52px}.wx .tmp b{font:700 40px/1 "Familjen Grotesk Variable",sans-serif}.wx strong{color:#fff}.wx small{display:block;margin-top:8px;font-size:13px;color:#c5caea}.wx a{color:inherit}
+@media(min-width:760px){.sun .now{display:flex;align-items:stretch}.sun .plot{flex:1}.sun .wx{flex:none;width:250px;padding:0 max(16px,2vw) 14px 24px;border:0}}
+.sun p{margin:8px 0 18px;max-width:34em;color:#d6daf0}
+.sun .plot{position:relative;display:flex;height:clamp(190px,30vh,280px)}
+.sun .plot svg{position:absolute;inset:0;width:100%;height:calc(100% - 38px)}
+.sun .plot button{position:relative;flex:1;color:#141a3a;display:grid;place-items:end center;padding-bottom:10px;font-weight:600;font-size:14px;color:#fff}
+.sun .plot button:hover{background:#ffffff1c}
+.sun .hrs{position:absolute;left:8px;font-size:13px;color:#c5caea;pointer-events:none;transform:translateY(-50%)}
+main{padding-block:26px 50px}footer{padding-block:20px 90px}
+.two{display:grid;gap:30px}
+@media(min-width:900px){.two{grid-template-columns:minmax(0,1fr) 340px}}
+.cal{display:grid;grid-template-columns:30px repeat(7,minmax(0,1fr));gap:3px}
+.cal>span{font-size:13px;color:var(--dim);text-align:center;font-weight:600;padding-bottom:4px}
+.wk{font-size:13px;color:var(--dim);border-radius:8px}.wk:hover{background:var(--soft)}
+.day{min-height:58px;border-radius:12px;background:var(--soft);padding:6px;text-align:left;display:flex;flex-direction:column;gap:2px;overflow:hidden}
+.day b{font:600 17px/1.2 "Familjen Grotesk Variable",sans-serif}.day.out{background:none;opacity:.45}
+.day.hol b,.hol{color:var(--red)}.day.sel{background:var(--ac);color:var(--on)}.day.sel *{color:var(--on)}
+.day.now{box-shadow:inset 0 0 0 2px var(--ac)}
+.day i{font-style:normal;font-size:13px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:none}
+.day s{text-decoration:none;display:flex;gap:3px;margin-top:auto}.day s u{width:6px;height:6px;border-radius:3px;background:var(--ac)}.day s u.h{background:var(--red)}.day.sel u{background:var(--on)!important}
+@media(min-width:680px){.day{min-height:96px;padding:8px}.day i{display:block}.day s{display:none}.day i.x{color:var(--dim);text-decoration:line-through}}
+.list{list-style:none;margin:8px 0;padding:0}
+.list li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--line)}
+.tick{width:44px;height:44px;flex:none;display:grid;place-items:center;margin-left:-10px}
+.tick::before{content:"";width:22px;height:22px;border-radius:50%;border:2px solid var(--ac)}
+.tick[aria-checked=true]::before{background:var(--ac);box-shadow:inset 0 0 0 4px var(--bg)}
+.it{flex:1;text-align:left;padding:10px 0;overflow-wrap:anywhere}.it small{display:block;font-size:13px;color:var(--dim)}
+.dn .it{color:var(--dim);text-decoration:line-through}
+.add{display:flex;gap:6px;margin-top:8px}.add input[type=time]{width:112px;flex:none;padding-inline:8px}.add .btn{padding:0;width:44px;flex:none;font-size:22px;line-height:1}
+section{margin-top:36px}section>h2{margin-bottom:12px}
+.panel h2{font-size:28px}.panel .dim{margin-top:6px}
+.hab{display:grid;gap:18px}.hab header{display:flex;align-items:center;justify-content:space-between;gap:10px}.hab header button{min-height:44px;color:var(--dim);font-size:14px;padding-left:10px}
+.dots{display:grid;grid-template-columns:repeat(auto-fill,minmax(40px,1fr));gap:4px}
+.dots button{height:40px;border-radius:10px;background:var(--soft);font-size:14px;color:var(--dim)}.dots button[aria-pressed=true]{background:var(--ac);color:var(--on);font-weight:600}
+.week{display:grid;gap:26px 34px}@media(min-width:680px){.week,.quarters{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(min-width:1000px){.week{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.week article h2 button{font:inherit;text-align:left;min-height:44px}.week article p{font-size:14px}
+.quarters{display:grid;gap:30px 40px}
+.year{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:28px 26px}
+.mini{color:var(--ink);text-align:left;display:block;border-radius:16px;overflow:hidden;background:var(--soft)}
+.mini>svg{display:block;width:100%;height:78px}.mini h3{padding:12px 14px 6px}
+.mg{display:grid;grid-template-columns:repeat(7,1fr);padding:0 8px 12px;font-size:13px;text-align:center;line-height:26px}
+.mg .h{color:var(--red);font-weight:600}.mg .n{background:var(--c);color:#fff;border-radius:13px;font-weight:600}
+.hols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 34px}
+.hols button{display:grid;grid-template-columns:92px 1fr;text-align:left;padding:11px 0;border-bottom:1px solid var(--line);align-items:baseline}.hols small{display:block;font-size:14px;color:var(--dim)}
+.suns{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px 4px;justify-items:center}
+.suns>span{font-size:13px;color:var(--dim);font-weight:600}
+.suns button{width:min(100%,56px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--ac) var(--p),var(--line) 0)}
+.suns b{width:calc(100% - 10px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:var(--bg);font:600 16px "Familjen Grotesk Variable",sans-serif}
+.suns .full b{background:var(--ac);color:var(--on)}.suns .sel{outline:3px solid var(--ink);outline-offset:2px}
+.swap .it{font-size:19px;font-weight:600;line-height:1.3}.swap .it small{font-weight:400;font-size:14px;margin-bottom:2px}.swap .tick::before{width:28px;height:28px}
+.swap .n{font-size:14px;color:var(--dim);flex:none;padding-left:8px}
+.ideas{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:8px}
+.ideas button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--soft);border-radius:14px;padding:12px 16px;min-height:64px;font-weight:600}.ideas small{display:block;font-weight:400;font-size:14px;color:var(--dim)}.ideas button::after{content:"+";margin-left:auto;font-size:24px;color:var(--ac)}
+.own{display:grid;gap:10px;margin-top:20px}@media(min-width:680px){.own{grid-template-columns:1fr 1fr auto;align-items:end}}.own label{font-weight:600;font-size:14px}.own input,.own select{margin-top:4px;font-weight:400}.loc{max-width:640px}@media(min-width:680px){.loc{grid-template-columns:1fr 1fr}}
+.seg{display:inline-flex;flex-wrap:wrap;gap:4px;margin-top:14px;padding:4px;border-radius:26px;background:var(--soft)}.seg button{min-height:44px;padding:0 18px;border-radius:22px;font-weight:600;color:var(--dim)}.seg button[aria-pressed=true]{background:var(--ac);color:var(--on)}
+.set section:first-child{margin-top:0}.set .dim{max-width:36em}
+#p-msg{color:var(--red);font-weight:600;margin-top:12px}#p-msg:empty{display:none}
+dialog{border:0;border-radius:20px;padding:22px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0b0d1a99}
+dialog label{display:block;font-weight:600;font-size:14px;margin-top:14px}dialog label>*{margin-top:4px;font-weight:400}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#1b1c2b;color:#fff;border-radius:24px;padding:4px 8px 4px 20px;display:flex;align-items:center;gap:8px;z-index:9;min-height:48px;max-width:calc(100vw - 32px);box-shadow:0 6px 24px #0004}#toast[hidden]{display:none}#toast button{min-height:40px;padding:0 14px;font-weight:700;color:#ffc9a8}
+</style>
+<div id="hero"></div>
+<main class="wrap" id="app"></main>
+<footer class="wrap"><p class="dim"><span id="who"></span>Entries sync to the planner’s server.</p><input type="file" id="file" accept=".json,application/json" hidden></footer>
+<dialog id="dlg" aria-label="Edit entry"><form id="ef"><h2>Edit entry</h2>
+<label>What<input id="e-t" required maxlength="300"></label>
+<div id="e-when"><label>Date<input id="e-d" type="date"></label><label>Time<input id="e-time" type="time"></label>
+<label>Repeat<select id="e-rep"><option value="">Does not repeat</option><option value="day">Every day</option><option value="w">Every week</option><option value="w2">Every two weeks</option><option value="m">Every month</option></select></label></div>
+<div class="row"><button class="btn">Save</button><button type="button" class="btn q" data-a="close">Cancel</button><button type="button" class="btn del" data-a="skip" id="e-skip">Remove this day only</button><button type="button" class="btn del" data-a="del" id="e-del">Delete</button></div></form></dialog>
+<dialog id="sdlg" aria-label="Edit swap"><form id="sf"><h2>Edit swap</h2><label>Instead of<input id="s-f" maxlength="120"></label><label>I will<input id="s-t" required maxlength="120"></label><div class="row"><button class="btn">Save</button><button type="button" class="btn q" data-a="sclose">Cancel</button><button type="button" class="btn del" data-a="sdel">Delete</button></div></form></dialog>
+<dialog id="pdlg" aria-label="Change password"><form id="pf"><h2>Change password</h2><p id="p-msg" role="alert"></p><input id="p-u" autocomplete="username" hidden><label>Current password<input id="p-c" type="password" autocomplete="current-password" required maxlength="200"></label><label>New password, at least 12 characters<input id="p-n" type="password" autocomplete="new-password" required minlength="12" maxlength="200"></label><label>New password again<input id="p-r" type="password" autocomplete="new-password" required maxlength="200"></label><div class="row"><button class="btn">Save</button><button type="button" class="btn q" data-a="pclose">Cancel</button></div></form></dialog>
+<div id="toast" role="status" hidden><span></span><button data-a="undo">Undo</button></div>
+<script src="/scene.js"></script>
+<script src="/places.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

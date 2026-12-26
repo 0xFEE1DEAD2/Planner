@@ -1,0 +1,269 @@
+# Planner
+
+A private planner website that you run yourself, on your own computer or on a small server. Your entries stay on your machine and sync between your devices.
+
+- Year, month and week views, with tasks, repeating events, notes and habits
+- Goals for each quarter, and a "detox" page for swapping bad habits for better ones
+- Public holidays, daylight hours and current weather for 17 countries
+- Light and dark mode
+- Separate accounts, so family or friends can have their own planner
+- Covers 2027 to 2036
+
+It needs only [Node.js](https://nodejs.org/) or Docker. There are no other packages to install.
+
+## Which installation is right for me?
+
+| I want to | Use |
+|---|---|
+| Try it, or use it on one computer | [Install with Node.js](#install-with-nodejs) (Windows, macOS, Linux) |
+| Keep it running all the time on a server, NAS or Raspberry Pi | [Install with Docker](#install-with-docker) |
+| Reach it from my phone or away from home | Either one, then [Put it online](#put-it-online) |
+
+## Install with Node.js
+
+### 1. Install Node.js
+
+You need version 22.13 or newer. The current LTS version is a good choice.
+
+- **Windows and macOS:** download the installer from [nodejs.org](https://nodejs.org/) and run it.
+- **Linux:** use your package manager, or follow the instructions on [nodejs.org](https://nodejs.org/en/download). Some distributions ship an older version, so check it.
+
+Open a terminal (on Windows: **PowerShell**, from the Start menu) and check the version:
+
+```
+node --version
+```
+
+### 2. Download the planner
+
+With [Git](https://git-scm.com/):
+
+```
+git clone https://github.com/0xFEE1DEAD2/planner.git
+cd planner
+```
+
+Without Git: choose **Code > Download ZIP** at the top of the GitHub page, unpack it, and use `cd` to go into the unpacked folder (the one that contains `README.md`).
+
+### 3. Create your login
+
+Run these in the planner folder. Replace `yourname` with the name you want. The password needs at least 12 characters, and nothing appears while you type it.
+
+**Windows (PowerShell):**
+
+```powershell
+$env:DATA_DIR = "$PWD\data"
+node app/server.js user yourname
+```
+
+**macOS and Linux:**
+
+```bash
+export DATA_DIR="$PWD/data"
+node app/server.js user yourname
+```
+
+The first login ever created is the **owner**, who decides whether other people can register.
+
+### 4. Start it
+
+In the same window:
+
+```
+node app/server.js
+```
+
+When it says "Planner is listening on port 8027", open <http://localhost:8027> and sign in.
+
+A warning that SQLite is experimental is normal. The planner runs until you press `Ctrl+C` or close the window.
+
+**Next time,** open a terminal in the planner folder, set `DATA_DIR` again (the first line in step 3), and run `node app/server.js`.
+
+> **Note:** run this way, only this computer can open the planner. To let other devices on your network in, set `LISTEN` to `0.0.0.0` the same way as `DATA_DIR`, then open `http://` followed by your computer's address and `:8027`. Passwords cross your network unencrypted that way, so do this only on a network you trust.
+
+## Install with Docker
+
+Docker restarts the planner by itself after a crash or reboot.
+
+### 1. Install Docker
+
+- **Windows and macOS:** [Docker Desktop](https://docs.docker.com/get-started/get-docker/)
+- **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin. If you get a "permission denied" error, put `sudo` in front of the `docker` commands below.
+
+### 2. Download the planner
+
+The same as [step 2 above](#2-download-the-planner).
+
+### 3. Choose the setup
+
+If you plan to use a Cloudflare Tunnel that runs in Docker, skip this step and follow [Cloudflare Tunnel](#cloudflare-tunnel) first.
+
+Otherwise, run this in the planner folder. It works on Windows, macOS and Linux:
+
+```
+cp .env.local.example .env
+```
+
+This tells Docker to use `compose.local.yaml`, which needs no tunnel.
+
+### 4. Linux only: allow it to save
+
+The container runs as user number 1000 instead of root, so that user must own the `data` folder:
+
+```bash
+sudo chown -R 1000:1000 data
+```
+
+### 5. Start it and create your login
+
+Replace `yourname` with the name you want. The password needs at least 12 characters, and nothing appears while you type it.
+
+```
+docker compose up -d
+docker compose exec planner node /app/server.js user yourname
+```
+
+Open <http://localhost:8027> on the same machine and sign in. The first login ever created is the **owner**, who decides whether other people can register.
+
+For safety, the port is reachable only from the machine itself. To use the planner from other devices, continue below.
+
+## Put it online
+
+Always use HTTPS when the planner is reachable from the internet. Without it, passwords travel unencrypted. Don't forward port 8027 on your router.
+
+Once it is online, **anyone who can open the address can create an account.** If you don't want that, turn off "Let people create an account" in **Settings** first.
+
+### Cloudflare Tunnel
+
+This works without opening any ports on your router. You need a domain on Cloudflare and a [tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/) that is already running.
+
+**If `cloudflared` runs in Docker,** both containers must share a network:
+
+1. Find the network it uses. If your container isn't called `cloudflared`, look up its name with `docker ps`.
+
+   ```
+   docker inspect cloudflared --format "{{json .NetworkSettings.Networks}}"
+   ```
+
+   The network's name is the first word in quotes. If it is `host`, do [step 3](#3-choose-the-setup) above instead, and use `http://localhost:8027` as the address below.
+
+2. Create a file called `.env` next to `compose.yaml`, containing this line with your network's name:
+
+   ```
+   TUNNEL_NETWORK=your-network-name
+   ```
+
+3. Continue with [step 4](#4-linux-only-allow-it-to-save) of the Docker installation.
+
+**Then connect your domain.** In the Cloudflare dashboard, open your tunnel, add a public hostname (also called a published application) and set:
+
+| Setting | Value |
+|---|---|
+| Subdomain and domain | For example `planner` and `example.com` |
+| Service type | `HTTP` |
+| URL, if `cloudflared` runs in Docker | `planner:8027` |
+| URL, if `cloudflared` runs directly on the same machine | `localhost:8027` |
+
+Finally, turn on **Always Use HTTPS** for your domain, under SSL/TLS > Edge Certificates.
+
+### Your own reverse proxy
+
+If you already run a proxy such as Caddy, nginx or Traefik, point it at `http://localhost:8027`. It must:
+
+- keep the original `Host` header, or signing in fails with "wrong origin"
+- set `X-Forwarded-Proto` to `https`, so the sign-in cookie is only sent over HTTPS
+- set `CF-Connecting-IP` to the visitor's address, **replacing any value the visitor sent**. The planner uses it to limit password guesses, and without this anyone can get around the limit
+
+With [Caddy](https://caddyserver.com/), which also gets the HTTPS certificate for you:
+
+```
+planner.example.com {
+	reverse_proxy localhost:8027 {
+		header_up CF-Connecting-IP {remote_host}
+	}
+}
+```
+
+### Add it to your phone
+
+Open your planner's address in the phone's browser and choose **Add to Home screen**. It is in Chrome's menu on Android and in Safari's share menu on iPhone.
+
+## Everyday tasks
+
+Run these in the planner folder. With Node.js, set `DATA_DIR` first, as in step 3 of the installation.
+
+| Task | Node.js | Docker |
+|---|---|---|
+| Start | `node app/server.js` | `docker compose up -d` |
+| Stop | `Ctrl+C` | `docker compose stop` |
+| Restart | Stop, then start | `docker compose restart` |
+| Add a login, or reset a forgotten password | `node app/server.js user name` | `docker compose exec planner node /app/server.js user name` |
+| See failed sign-ins | Shown in the window | `docker compose logs planner` |
+
+You can change your own password in **Settings**. Other people can register with "Create an account" on the sign-in page while the owner allows it.
+
+### Update
+
+Make a backup first. Then get the new version with `git pull`, or download the ZIP again and replace the `app` folder. Keep your `data` folder. Restart the planner afterwards.
+
+With Docker, this also updates Node.js:
+
+```
+docker compose pull
+docker compose up -d
+docker compose restart
+```
+
+### Back up
+
+- **Your own entries:** Settings > Save backup. Restore backup brings them back, also on another planner.
+- **Everything, with all accounts:** stop the planner, copy `data/planner.db` somewhere safe, and start it again. To restore, stop it and put the file back.
+
+## Settings and customising
+
+- **Location:** each person picks a country and city in Settings. This sets the holidays, the first day of the week, daylight and weather. Iceland is used until they choose. Holidays that apply only in some regions are listed but not marked as public holidays.
+- **More countries or cities:** edit `app/public/places.js`. The comments at the top explain the format. Restart afterwards.
+- **More years:** change `LAST` at the top of the same file. New Zealand's Matariki dates are a fixed list there, so extend that too.
+- **Another port:** with Node.js, set `PORT` the same way as `DATA_DIR`. With Docker, change the first `8027` in the `ports` line of `compose.local.yaml` (or `compose.yaml` if you use the tunnel setup), for example `"127.0.0.1:9000:8027"`.
+- **Weather** comes from [Open-Meteo](https://open-meteo.com/), which is free for non-commercial use and needs no account. The rest of the planner works without it.
+
+## If something goes wrong
+
+| Problem | Solution |
+|---|---|
+| `No such built-in module: node:sqlite` | Node.js is too old. Install version 22.13 or newer. |
+| The login you created doesn't work, or it says "No login exists yet" | `DATA_DIR` wasn't set in this window, so the planner used another folder. Set it as in step 3 and start again. |
+| `EACCES: permission denied, mkdir '/data'` | The same cause: set `DATA_DIR` first. |
+| `EADDRINUSE` | Port 8027 is taken. Close the other planner window, or use another port. |
+| Docker: "Put the name of the cloudflared network in .env" | Do [step 3](#3-choose-the-setup) of the Docker installation, or create `.env` for your tunnel. |
+| Docker: "unable to open database file" or "readonly database" | On Linux, run the `chown` command from [step 4](#4-linux-only-allow-it-to-save). |
+| "Too many attempts" | Wait 15 minutes, or restart the planner. |
+| "wrong origin" when signing in | Your reverse proxy changes the `Host` header. See [Your own reverse proxy](#your-own-reverse-proxy). |
+| No "Create an account" link | The owner has turned it off, no login exists yet, or there are already 50 accounts. |
+
+## Security and privacy
+
+- Without signing in, visitors see only the sign-in and registration pages. Everyone sees only their own entries.
+- Passwords are stored as salted scrypt hashes, never as text.
+- Sign-ins are limited to 10 per address, including successful ones, and 100 failed ones in total per 15 minutes. New accounts are limited to 5 tries per address and 20 in total. A flood of guesses can block new sign-ins for a while, but devices already signed in keep working.
+- Each account can store up to 10 MB, so nobody can fill your disk.
+- The session cookie can't be read by scripts and lasts 30 days from your last visit. Only a hash of it is stored.
+- The Docker container runs without root, with a read-only filesystem and no extra privileges.
+- Entries are **not** encrypted in the database, so anyone with admin access to the machine can read them. If you use Cloudflare, it can technically see the traffic passing through.
+- There is no two-step sign-in. With Cloudflare, you can add an Access policy in front of the planner as a second lock.
+- The server sends Open-Meteo only the coordinates of the chosen city, never anything about the person asking.
+
+## What's in the folder
+
+| Path | Contents |
+|---|---|
+| `app/` | The website and its server |
+| `data/` | The database with all accounts and entries. Never publish it. Git ignores it. |
+| `compose.local.yaml` | Tells Docker how to run the planner without a tunnel |
+| `compose.yaml` | The same, for use with a Cloudflare Tunnel in Docker |
+
+## Licence
+
+The planner is available under the [MIT licence](LICENSE).
+
+The fonts, Figtree and Familjen Grotesk, have their own licences in [`FONT-LICENSES.txt`](app/public/FONT-LICENSES.txt).
