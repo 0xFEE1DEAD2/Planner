@@ -270,8 +270,8 @@ docker compose restart
 
 - Without signing in, visitors see only the sign-in and registration pages. Everyone sees only their own entries. The admin sees account names, sizes and last visits, but not entries.
 - Passwords are stored as salted scrypt hashes, never as text.
-- Sign-ins are limited to 10 per address, including successful ones, and 100 failed ones in total per 15 minutes. New accounts are limited to 5 tries per address and 20 in total. A flood of guesses can block new sign-ins for a while, but devices already signed in keep working.
-- Each account can store up to 10 MB, so nobody can fill your disk.
+- Sign-ins are limited to 10 per address, including successful ones, and 100 failed ones in total per 15 minutes. New accounts are limited to 5 tries per address and 20 in total. A flood of guesses can block sign-ins from new places for up to 15 minutes, but devices already signed in, and places where you have signed in since the last restart, keep working.
+- Each account can store up to 10 MB, so nobody can fill your disk, and has a limit on requests at the same time.
 - The session cookie can't be read by scripts and lasts 30 days from your last visit. Only a hash of it is stored.
 - The Docker container runs without root, with a read-only filesystem and no extra privileges.
 - Entries are **not** encrypted in the database, so anyone with admin access to the machine can read them. If you use Cloudflare, it can technically see the traffic passing through.

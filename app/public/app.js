@@ -166,7 +166,8 @@ async function sync(){if(gone401)return;if(working){again=true;return}working=tr
  try{
   if(user)while(pending.size){const batch=[...pending].slice(0,30);await api('/api/entries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({changes:batch})});
    for(const[i,d]of batch)if(pending.get(i)===d)pending.delete(i);keep()}
-  const a=await api('/api/entries?since='+rev);let changed=!ready;
+  const a=await api('/api/entries?since='+rev);while(a.more){const b=await api('/api/entries?since='+a.rev);a.entries=a.entries.concat(b.entries);a.rev=b.rev;a.more=b.more}
+  let changed=!ready;
   if(!user){user=a.user;$('who').textContent='Signed in as '+user+'. ';try{pending=new Map(JSON.parse(localStorage.getItem(key())||'[]'))}catch{}if(pending.size)again=true}
   if(admin!=!!a.admin||registration!=!!a.registration){admin=!!a.admin;registration=!!a.registration;changed=true}
   rev=a.rev;for(const[i,d]of a.entries)if(!pending.has(i)&&JSON.stringify(docs.get(i)??null)!=JSON.stringify(d)){d?docs.set(i,d):docs.delete(i);changed=true}

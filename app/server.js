@@ -128,9 +128,12 @@ const body = (q, max) => new Promise((ok, no) => {
 
 // Checks one password guess and counts it. A correct one still counts for the address, otherwise signing in to
 // one's own account would clear the way for more guesses at someone else's. Returns 200, 401 (wrong), 429 (too many guesses) or 503 (busy).
-async function attempt(ip, pw, stored) {
-  const n = (tries.get(ip) || 0) + 1;
-  if (n > PER_IP || total >= OVERALL) return 429;
+// The overall limit doesn't apply to an address that has signed in to this same account before, so strangers can't
+// lock people out of their usual places by using it up.
+const known = new Set();
+async function attempt(ip, pw, stored, user) {
+  const n = (tries.get(ip) || 0) + 1, place = ip + ' ' + user;
+  if (n > PER_IP || total >= OVERALL && !known.has(place)) return 429;
   if (hashing >= 2) return 503;
   tries.set(ip, n); total++; hashing++;
   try {
@@ -138,6 +141,8 @@ async function attempt(ip, pw, stored) {
     const good = await check(pw.slice(0, 200), stored || DUMMY);
     if (!stored || !good) return 401;
     if (total) total--;
+    if (known.size >= 1000) known.clear();
+    known.add(place);
     return 200;
   } finally { hashing--; }
 }
@@ -152,7 +157,7 @@ function startSession(q, r, user) {
 async function login(q, r) {
   const ip = ipOf(q), f = new URLSearchParams(await body(q, 4096));
   const u = db.prepare('SELECT * FROM users WHERE name=?').get(cleanName(f.get('username')));
-  const code = await attempt(ip, f.get('password') || '', u?.pass);
+  const code = await attempt(ip, f.get('password') || '', u?.pass, u?.id);
   // Looked up again, because the account may have been deleted or its password changed during the check.
   if (code === 200 && db.prepare('SELECT 1 FROM users WHERE id=? AND name=? AND pass=?').get(u.id, u.name, u.pass)) return startSession(q, r, u.id);
   if (code === 401 || code === 200) console.log(new Date().toISOString(), 'failed sign-in from', ip);
@@ -211,7 +216,7 @@ async function weather([name, lat, lon]) {
 async function changePassword(q, r, s) {
   let b; try { b = JSON.parse(await body(q, 4096)); } catch (e) { return json(r, e.code || 400, { error: 'bad request' }, { Connection: 'close' }); }
   if (typeof b?.current !== 'string' || typeof b.password !== 'string' || b.password.length < 12 || b.password.length > 200) return json(r, 400, { error: 'bad password' });
-  const code = await attempt(ipOf(q), b.current, db.prepare('SELECT pass FROM users WHERE id=?').get(s.user).pass);
+  const code = await attempt(ipOf(q), b.current, db.prepare('SELECT pass FROM users WHERE id=?').get(s.user).pass, s.user);
   // 403, because 401 tells the page that the session has ended.
   if (code !== 200) return json(r, code === 401 ? 403 : code, { error: 'not changed' });
   const pass = await hash(b.password);
@@ -255,6 +260,24 @@ function save(user, list) {
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// One page of changes, about 1 MB at most. The page asks again while there is more.
+function changes(user, since) {
+  const entries = []; let rev = since, size = 0, more = false;
+  for (const x of db.prepare('SELECT id,data,rev FROM entries WHERE user=? AND rev>? ORDER BY rev').iterate(user, since)) {
+    if (size > 1024 * 1024) { more = true; break; }
+    size += 40 + (x.data?.length || 0); rev = x.rev; entries.push([x.id, x.data && JSON.parse(x.data)]);
+  }
+  return { rev, more, entries };
+}
+// Requests in progress per account. Without a limit, one account could fill the server's memory.
+const open = new Map(), AT_ONCE = 8;
+function enter(user, r) {
+  const n = open.get(user) || 0; if (n >= AT_ONCE) return false;
+  open.set(user, n + 1);
+  r.once('close', () => { const m = open.get(user) - 1; if (m) open.set(user, m); else open.delete(user); });
+  return true;
+}
+
 const server = http.createServer(async (q, r) => {
   try {
     const url = new URL(q.url, 'http://x'), p = url.pathname, get = q.method === 'GET' || q.method === 'HEAD';
@@ -274,13 +297,13 @@ const server = http.createServer(async (q, r) => {
     }
     if (!p.startsWith('/api/')) return send(r, 404, 'Not found', { 'Content-Type': 'text/plain' });
     if (!s) return json(r, 401, { error: 'signed out' });
+    if (!enter(s.user, r)) return json(r, 429, { error: 'too many requests at once' }, { Connection: 'close' });
     if (p === '/api/entries' && get) {
       const since = Math.max(0, parseInt(url.searchParams.get('since')) || 0);
-      const rows = db.prepare('SELECT id,data,rev FROM entries WHERE user=? AND rev>? ORDER BY rev').all(s.user, since);
-      return json(r, 200, { user: s.name, ...(isAdmin(s.user) && { admin: true, registration: registrationOn() }), rev: rows.at(-1)?.rev ?? since, entries: rows.map(x => [x.id, x.data && JSON.parse(x.data)]) });
+      return json(r, 200, { user: s.name, ...(isAdmin(s.user) && { admin: true, registration: registrationOn() }), ...changes(s.user, since) });
     }
     if (p === '/api/entries' && q.method === 'POST') {
-      let b; try { b = JSON.parse(await body(q, 4 * 1024 * 1024)); } catch (e) { return json(r, e.code || 400, { error: 'bad request' }, { Connection: 'close' }); }
+      let b; try { b = JSON.parse(await body(q, 2.5 * 1024 * 1024)); } catch (e) { return json(r, e.code || 400, { error: 'bad request' }, { Connection: 'close' }); }
       // Checked again after the upload: the account may be gone by now and its number given to a new one.
       if (!sessionOf(q)) return json(r, 401, { error: 'signed out' });
       return save(s.user, b?.changes) ? json(r, 200, { ok: true }) : json(r, 400, { error: 'bad entries' });
@@ -320,6 +343,7 @@ const server = http.createServer(async (q, r) => {
   }
 });
 server.requestTimeout = 30e3;
+server.setTimeout(30e3); // drop connections where nothing moves
 server.listen(PORT, LISTEN, () => {
   console.log('Planner is listening on port ' + PORT);
   if (!db.prepare('SELECT 1 FROM users').get()) console.log('No login exists yet. Create one with: docker compose exec planner node /app/server.js user <name>');
