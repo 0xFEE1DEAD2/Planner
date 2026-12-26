@@ -117,10 +117,14 @@ const my=s=>MN[mi(s)]+' '+s.slice(0,4),goalYear=k=>k.split('-')[1]||'2027';
 function where(k){return /^[dr]-/.test(k)?'Detox, '+my(start(k.slice(2))):/^(q|year)/.test(k)?'Goals '+goalYear(k):/^w-/.test(k)?'Week '+wn(k.slice(2))+', '+plus(k.slice(2),3).slice(0,4):/^m-/.test(k)?my(start(k.slice(2))):full(k)}
 function find(){const q=(drafts.q||'').trim().toLowerCase();if(!q)return'';const r=[...docs].filter(([,d])=>(d.k=='item'||d.k=='note')&&(d.t||'').toLowerCase().includes(q)).slice(0,40);
  return r.length?`<div class="hols">${r.map(([id,d])=>{const k=d.k=='note'?id.slice(2):d.d;return `<button data-a="jump" data-d="${esc(k)}"><span class="dim">${esc(where(k))}</span><span>${esc(d.t.length>120?d.t.slice(0,120)+'…':d.t)}</span></button>`}).join('')}</div>`:'<p class="dim" style="margin-top:10px">Nothing matches that yet.</p>'}
-function draw(){dirty=false;if(ready)for(const e of document.querySelectorAll('textarea[data-n]'))if(e.id in drafts)saveNote(e);locate();$('yr').textContent=Y;const a=document.activeElement?.id,m=mi(date),r=document.documentElement.style;r.setProperty('--acl',PAL[m][4]);r.setProperty('--acd',ACD[m]);
+const real=d=>/^\d{4}-\d\d-\d\d$/.test(d)&&!isNaN(P(d))&&F(P(d))==d; // a date that exists
+// A refresh stays on the same page and date. A new tab starts at this month. Today is not stored, so it moves on overnight.
+function remember(){try{sessionStorage.setItem('planner-place',JSON.stringify([view,date==clamp(today())?'':date]))}catch{}}
+function recall(){try{const[v,d]=JSON.parse(sessionStorage.getItem('planner-place'));if(Object.hasOwn(V,v))view=v;if(real(d))date=clamp(d)}catch{}}
+function draw(){dirty=false;if(ready)for(const e of document.querySelectorAll('textarea[data-n]'))if(e.id in drafts)saveNote(e);locate();$('yr').textContent=Y;remember();const a=document.activeElement?.id,m=mi(date),r=document.documentElement.style;r.setProperty('--acl',PAL[m][4]);r.setProperty('--acd',ACD[m]);
  $('app').innerHTML=V[view]();for(const b of document.querySelectorAll('.top button'))b.setAttribute('aria-current',b.dataset.v==view);
  if(a&&document.activeElement?.id!=a)$(a)?.focus({preventScroll:true});loadWeather();if(view=='settings'&&ready&&admin&&!users)loadUsers()}
-const show=(v,d)=>{view=v;if(v=='settings')users=null;if(/^\d{4}-\d\d-\d\d$/.test(d))date=clamp(d);draw();scrollTo(0,0)};
+const show=(v,d)=>{view=v;if(v=='settings')users=null;if(real(d))date=clamp(d);draw();scrollTo(0,0)};
 function saveNote(e){const id=e.dataset.n,t=e.value;delete drafts[id];if(!ready||(docs.get(id)?.t||'')==t)return;put(id,{k:'note',t})}
 const typing=()=>/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||$('dlg').open||$('sdlg').open||$('pdlg').open||$('udlg').open;
 let nt=0;
@@ -180,7 +184,7 @@ A.open=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!ready)return;
  try{const a=JSON.parse(await f.text()),str=x=>typeof x=='string',ok=Array.isArray(a)&&a.every(x=>Array.isArray(x)&&/^[\w-]{1,64}$/.test(x[0])&&x[1]&&str(x[1].t??x[1].to)&&(x[1].k=='item'?str(x[1].d):x[1].k=='note'||x[1].k=='pref'||Array.isArray(x[1].on)));if(!ok)throw 0;
   const old=a.map(([i])=>[i,docs.get(i)]);for(const[i,d]of a)put(i,d);draw();toast('Backup restored',()=>old.forEach(([i,d])=>d?put(i,d):del(i)))}catch{toast('That file isn’t a planner backup')}};
-const leave=async all=>{if(ready)await sync();if(pending.size&&!gone401)return toast('Some changes haven’t reached the server yet. Try again when it’s back.');try{await api('/api/logout'+(all?'?all':''),{method:'POST'})}catch{if(!gone401)return toast('Couldn’t sign out. Check the connection.')}location.replace('/')};
+const leave=async all=>{if(ready)await sync();if(pending.size&&!gone401)return toast('Some changes haven’t reached the server yet. Try again when it’s back.');try{await api('/api/logout'+(all?'?all':''),{method:'POST'})}catch{if(!gone401)return toast('Couldn’t sign out. Check the connection.')}try{sessionStorage.removeItem('planner-place')}catch{}location.replace('/')};
 A.out=()=>leave(false);A.outall=()=>leave(true);
 // ---- settings: the theme belongs to this browser, the rest to the server
 A.theme=b=>{theme.set(b.dataset.t);draw()};
@@ -202,5 +206,5 @@ async function savePassword(){const err=t=>$('p-msg').textContent=t,b=$('pf').qu
 for(const ev of['online','focus','pageshow'])addEventListener(ev,()=>sync());
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)return sync();const n=document.activeElement;if(n?.dataset?.n&&n.id in drafts){clearTimeout(nt);saveNote(n);sync()}});
 setInterval(()=>{if(!document.hidden){sync();loadWeather()}},20000);
-say('Opening your planner…');draw();sync();
+recall();say('Opening your planner…');draw();sync();
 }
