@@ -11,6 +11,28 @@ A private planner website that you run yourself, on your own computer or on a sm
 
 It needs only [Node.js](https://nodejs.org/) or Docker. There are no other packages to install.
 
+![The year view: a colourful graph of daylight through the year, the current weather, and the months below](docs/screenshots/year.png)
+
+## Screenshots
+
+| Month | Week, in dark mode |
+|---|---|
+| ![Month view with a calendar and the tasks for one day](docs/screenshots/month.png) | ![Week view in dark mode with a list of tasks for each day](docs/screenshots/week-dark.png) |
+
+| Goals | Detox |
+|---|---|
+| ![Goals for each quarter of the year, some ticked off](docs/screenshots/goals.png) | ![Habit swaps with a calendar showing the days they were done](docs/screenshots/detox.png) |
+
+**On a phone:**
+
+<p>
+  <img src="docs/screenshots/phone-year.png" width="32%" alt="Year view on a phone, with daylight and weather">
+  <img src="docs/screenshots/phone-month-dark.png" width="32%" alt="Month view on a phone in dark mode">
+  <img src="docs/screenshots/phone-detox.png" width="32%" alt="Detox view on a phone">
+</p>
+
+The entries in these pictures are made up.
+
 ## Which installation is right for me?
 
 | I want to | Use |
@@ -262,6 +284,7 @@ docker compose restart
 |---|---|
 | `app/` | The website and its server |
 | `data/` | The database with all accounts and entries. Never publish it. Git ignores it. |
+| `docs/` | The pictures in this README |
 | `compose.local.yaml` | Tells Docker how to run the planner without a tunnel |
 | `compose.yaml` | The same, for use with a Cloudflare Tunnel in Docker |
 
