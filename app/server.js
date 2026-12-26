@@ -36,6 +36,18 @@ const check = async (pw, stored) => {
 const sha = s => createHash('sha256').update(s).digest('hex');
 const cleanName = s => String(s || '').trim().toLowerCase();
 
+// The admin is the first login ever made, unless another one was chosen with the 'admin' command below.
+const isAdmin = user => db.prepare("SELECT COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key='admin'),(SELECT MIN(id) FROM users)) id").get().id === user;
+
+// ---- command line: node server.js admin <name>   makes an existing login the admin, in place of the current one
+if (process.argv[2] === 'admin') {
+  const name = cleanName(process.argv[3]), u = db.prepare('SELECT id FROM users WHERE name=?').get(name);
+  if (!u) { console.error(name ? `There is no login called ${name}. Nothing was changed.` : 'Usage: node server.js admin <name>'); process.exit(1); }
+  db.prepare("INSERT INTO settings VALUES('admin',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(String(u.id));
+  console.log(`Saved. ${name} is now the admin.`);
+  process.exit(0);
+}
+
 // ---- command line: node server.js user <name>   creates a login or changes its password
 if (process.argv[2] === 'user') {
   const name = cleanName(process.argv[3]);
@@ -141,15 +153,15 @@ async function login(q, r) {
   const ip = ipOf(q), f = new URLSearchParams(await body(q, 4096));
   const u = db.prepare('SELECT * FROM users WHERE name=?').get(cleanName(f.get('username')));
   const code = await attempt(ip, f.get('password') || '', u?.pass);
-  if (code === 200) return startSession(q, r, u.id);
-  if (code === 401) console.log(new Date().toISOString(), 'failed sign-in from', ip);
-  loginPage(r, code, code === 429 ? TOO_MANY : code === 503 ? BUSY : 'That name and password don’t match. Try again.');
+  // Looked up again, because the account may have been deleted or its password changed during the check.
+  if (code === 200 && db.prepare('SELECT 1 FROM users WHERE id=? AND name=? AND pass=?').get(u.id, u.name, u.pass)) return startSession(q, r, u.id);
+  if (code === 401 || code === 200) console.log(new Date().toISOString(), 'failed sign-in from', ip);
+  loginPage(r, code === 200 ? 401 : code, code === 429 ? TOO_MANY : code === 503 ? BUSY : 'That name and password don’t match. Try again.');
 }
 
-// ---- registration: anyone can create an account while the owner (the first login ever made) leaves it on
-const isOwner = user => db.prepare('SELECT MIN(id) id FROM users').get().id === user;
+// ---- registration: anyone can create an account while the admin leaves it on
 const registrationOn = () => db.prepare("SELECT value FROM settings WHERE key='registration'").get()?.value !== 'off';
-// Closed until the first login exists, so a stranger can't become the owner of a new planner.
+// Closed until the first login exists, so a stranger can't become the admin of a new planner.
 const canRegister = () => { const n = db.prepare('SELECT COUNT(*) n FROM users').get().n; return n > 0 && n < MAX_USERS && registrationOn(); };
 
 async function register(q, r) {
@@ -202,9 +214,27 @@ async function changePassword(q, r, s) {
   const code = await attempt(ipOf(q), b.current, db.prepare('SELECT pass FROM users WHERE id=?').get(s.user).pass);
   // 403, because 401 tells the page that the session has ended.
   if (code !== 200) return json(r, code === 401 ? 403 : code, { error: 'not changed' });
-  db.prepare('UPDATE users SET pass=? WHERE id=?').run(await hash(b.password), s.user);
+  const pass = await hash(b.password);
+  if (!sessionOf(q)) return json(r, 401, { error: 'signed out' });
+  db.prepare('UPDATE users SET pass=? WHERE id=?').run(pass, s.user);
   db.prepare('DELETE FROM sessions WHERE user=? AND token<>?').run(s.user, s.token);
   json(r, 200, { ok: true });
+}
+
+// ---- accounts, for the admin: names, sizes and last visits, never anyone's entries
+const listUsers = () => db.prepare(`SELECT u.id, u.name,
+  (SELECT COUNT(data) FROM entries e WHERE e.user=u.id) entries, (SELECT COALESCE(SUM(LENGTH(CAST(data AS BLOB))),0) FROM entries e WHERE e.user=u.id) size,
+  (SELECT MAX(expires) FROM sessions s WHERE s.user=u.id) expires FROM users u ORDER BY u.name`).all()
+  .map(({ expires, ...u }) => ({ ...u, admin: isAdmin(u.id), seen: expires && expires - SESSION }));
+function deleteUser(id, name) {
+  // The name must match too, so an outdated list can't hit another account.
+  if (!Number.isInteger(id) || isAdmin(id) || !db.prepare('SELECT 1 FROM users WHERE id=? AND name=?').get(id, String(name))) return false;
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    for (const t of ['sessions', 'entries']) db.prepare(`DELETE FROM ${t} WHERE user=?`).run(id);
+    db.prepare('DELETE FROM users WHERE id=?').run(id);
+    db.exec('COMMIT'); return true;
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
 const validId = i => typeof i === 'string' && /^[\w-]{1,64}$/.test(i);
@@ -247,10 +277,12 @@ const server = http.createServer(async (q, r) => {
     if (p === '/api/entries' && get) {
       const since = Math.max(0, parseInt(url.searchParams.get('since')) || 0);
       const rows = db.prepare('SELECT id,data,rev FROM entries WHERE user=? AND rev>? ORDER BY rev').all(s.user, since);
-      return json(r, 200, { user: s.name, ...(isOwner(s.user) && { owner: true, registration: registrationOn() }), rev: rows.at(-1)?.rev ?? since, entries: rows.map(x => [x.id, x.data && JSON.parse(x.data)]) });
+      return json(r, 200, { user: s.name, ...(isAdmin(s.user) && { admin: true, registration: registrationOn() }), rev: rows.at(-1)?.rev ?? since, entries: rows.map(x => [x.id, x.data && JSON.parse(x.data)]) });
     }
     if (p === '/api/entries' && q.method === 'POST') {
       let b; try { b = JSON.parse(await body(q, 4 * 1024 * 1024)); } catch (e) { return json(r, e.code || 400, { error: 'bad request' }, { Connection: 'close' }); }
+      // Checked again after the upload: the account may be gone by now and its number given to a new one.
+      if (!sessionOf(q)) return json(r, 401, { error: 'signed out' });
       return save(s.user, b?.changes) ? json(r, 200, { ok: true }) : json(r, 400, { error: 'bad entries' });
     }
     if (p === '/api/weather' && get) {
@@ -261,9 +293,21 @@ const server = http.createServer(async (q, r) => {
     }
     if (p === '/api/password' && q.method === 'POST') return await changePassword(q, r, s);
     if (p === '/api/registration' && q.method === 'POST') {
-      if (!isOwner(s.user)) return json(r, 403, { error: 'owner only' });
+      if (!isAdmin(s.user)) return json(r, 403, { error: 'admin only' });
       db.prepare("INSERT INTO settings VALUES('registration',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(url.searchParams.has('on') ? 'on' : 'off');
       return json(r, 200, { ok: true });
+    }
+    if (p === '/api/users') {
+      if (!isAdmin(s.user)) return json(r, 403, { error: 'admin only' });
+      if (get) return json(r, 200, { users: listUsers() });
+      if (q.method === 'POST') {
+        let b; try { b = JSON.parse(await body(q, 4096)); } catch (e) { return json(r, e.code || 400, { error: 'bad request' }, { Connection: 'close' }); }
+        if (!sessionOf(q)) return json(r, 401, { error: 'signed out' });
+        if (!isAdmin(s.user)) return json(r, 403, { error: 'admin only' });
+        if (!deleteUser(b?.delete, b?.name)) return json(r, 409, { error: 'not deleted' });
+        console.log(new Date().toISOString(), 'account deleted by the admin:', b.name);
+        return json(r, 200, { ok: true });
+      }
     }
     if (p === '/api/logout' && q.method === 'POST') {
       if (url.searchParams.has('all')) db.prepare('DELETE FROM sessions WHERE user=?').run(s.user); else db.prepare('DELETE FROM sessions WHERE token=?').run(s.token);

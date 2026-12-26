@@ -63,7 +63,7 @@ export DATA_DIR="$PWD/data"
 node app/server.js user yourname
 ```
 
-The first login ever created is the **owner**, who decides whether other people can register.
+The first login ever created is the **admin**, who can delete accounts and decide whether other people can register.
 
 ### 4. Start it
 
@@ -123,7 +123,7 @@ docker compose up -d
 docker compose exec planner node /app/server.js user yourname
 ```
 
-Open <http://localhost:8027> on the same machine and sign in. The first login ever created is the **owner**, who decides whether other people can register.
+Open <http://localhost:8027> on the same machine and sign in. The first login ever created is the **admin**, who can delete accounts and decide whether other people can register.
 
 For safety, the port is reachable only from the machine itself. To use the planner from other devices, continue below.
 
@@ -198,9 +198,12 @@ Run these in the planner folder. With Node.js, set `DATA_DIR` first, as in step 
 | Stop | `Ctrl+C` | `docker compose stop` |
 | Restart | Stop, then start | `docker compose restart` |
 | Add a login, or reset a forgotten password | `node app/server.js user name` | `docker compose exec planner node /app/server.js user name` |
+| Make another login the admin | `node app/server.js admin name` | `docker compose exec planner node /app/server.js admin name` |
 | See failed sign-ins | Shown in the window | `docker compose logs planner` |
 
-You can change your own password in **Settings**. Other people can register with "Create an account" on the sign-in page while the owner allows it.
+You can change your own password in **Settings**. Other people can register with "Create an account" on the sign-in page while the admin allows it.
+
+**Accounts:** the admin sees all accounts in **Settings**, with their size and last visit, and can delete them. Deleting removes the person's entries for good. They could register again, so turn off "Let people create an account" if you want to keep them out. There is one admin at a time.
 
 ### Update
 
@@ -239,11 +242,11 @@ docker compose restart
 | Docker: "unable to open database file" or "readonly database" | On Linux, run the `chown` command from [step 4](#4-linux-only-allow-it-to-save). |
 | "Too many attempts" | Wait 15 minutes, or restart the planner. |
 | "wrong origin" when signing in | Your reverse proxy changes the `Host` header. See [Your own reverse proxy](#your-own-reverse-proxy). |
-| No "Create an account" link | The owner has turned it off, no login exists yet, or there are already 50 accounts. |
+| No "Create an account" link | The admin has turned it off, no login exists yet, or there are already 50 accounts. |
 
 ## Security and privacy
 
-- Without signing in, visitors see only the sign-in and registration pages. Everyone sees only their own entries.
+- Without signing in, visitors see only the sign-in and registration pages. Everyone sees only their own entries. The admin sees account names, sizes and last visits, but not entries.
 - Passwords are stored as salted scrypt hashes, never as text.
 - Sign-ins are limited to 10 per address, including successful ones, and 100 failed ones in total per 15 minutes. New accounts are limited to 5 tries per address and 20 in total. A flood of guesses can block new sign-ins for a while, but devices already signed in keep working.
 - Each account can store up to 10 MB, so nobody can fill your disk.

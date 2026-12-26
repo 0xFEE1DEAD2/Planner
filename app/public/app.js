@@ -32,7 +32,7 @@ const hm=x=>{const m=Math.round(((x+24)%24)*60)%1440;return pad(Math.floor(m/60)
 const ar=d=>`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${d<0?'M12.5 4 6.5 10l6 6':'M7.5 4l6 6-6 6'}"/></svg>`;
 
 // ---- state and saving
-let view='month',date=clamp(today()),drafts={},docs=new Map(),ready=false,dirty=false,undo=null,tt=0,edit=null,user='',owner=false,registration=false;
+let view='month',date=clamp(today()),drafts={},docs=new Map(),ready=false,dirty=false,undo=null,tt=0,edit=null,user='',admin=false,registration=false;
 const say=t=>$('say').textContent=t;
 const put=(id,d)=>{docs.set(id,d);queue(id,d)},del=id=>{docs.delete(id);queue(id,null)};
 const nid=()=>'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
@@ -110,7 +110,8 @@ V.settings=()=>{$('hero').innerHTML=hero(mi(date),'Settings',user?'Signed in as 
  return `<div class="set"><section><h2>Appearance</h2><p class="dim">Saved in this browser, so each device can have its own.</p><div class="seg" role="group" aria-label="Appearance">${[['auto','Match device'],['light','Light'],['dark','Dark']].map(([k,n])=>`<button id="t-${k}" data-a="theme" data-t="${k}" aria-pressed="${t==k}">${n}</button>`).join('')}</div></section>
 <section><h2>Location</h2><p class="dim">Sets the holidays, the first day of the week, the weather and the sunrise and sunset times. It follows your account to all your devices.</p><div class="own loc"><label>Country<select id="loc"${off()}>${Object.entries(PLACES).sort((a,b)=>a[1].n.localeCompare(b[1].n)).map(([k,p])=>`<option value="${k}"${k==CODE?' selected':''}>${p.n}</option>`).join('')}</select></label><label>Nearest city<select id="city"${off()}>${PL.c.map(c=>`<option${c==CT?' selected':''}>${c[0]}</option>`).join('')}</select></label></div></section>
 <section><h2>Account</h2><p class="dim">Changing your password signs out your other devices.</p><div class="row"><button class="btn q" data-a="pw"${off()}>Change password</button><button class="btn q" data-a="out">Sign out</button><button class="btn q" data-a="outall">Sign out on all devices</button></div></section>
-${owner?`<section><h2>New accounts</h2><p class="dim">When this is on, anyone who can open the sign-in page can create an account. Everyone sees only their own entries.</p><ul class="list"><li><button class="tick" id="reg" role="checkbox" aria-checked="${registration}" aria-label="Let people create an account" data-a="reg"${off()}></button><button class="it" data-a="reg" tabindex="-1" aria-hidden="true"${off()}>Let people create an account</button></li></ul></section>`:''}
+${admin?`<section><h2>New accounts</h2><p class="dim">When this is on, anyone who can open the sign-in page can create an account. Everyone sees only their own entries.</p><ul class="list"><li><button class="tick" id="reg" role="checkbox" aria-checked="${registration}" aria-label="Let people create an account" data-a="reg"${off()}></button><button class="it" data-a="reg" tabindex="-1" aria-hidden="true"${off()}>Let people create an account</button></li></ul></section>
+<section><h2>Accounts</h2><p class="dim">You are the admin. You can see who has an account, but not what they write.</p><div id="users" aria-live="polite">${people()}</div></section>`:''}
 <section><h2>Your entries</h2><p class="dim">Save a copy of everything you have written, or bring one back.</p><div class="row"><button class="btn q" data-a="save"${off()}>Save backup</button><button class="btn q" data-a="open"${off()}>Restore backup</button></div></section></div>`};
 const my=s=>MN[mi(s)]+' '+s.slice(0,4),goalYear=k=>k.split('-')[1]||'2027';
 function where(k){return /^[dr]-/.test(k)?'Detox, '+my(start(k.slice(2))):/^(q|year)/.test(k)?'Goals '+goalYear(k):/^w-/.test(k)?'Week '+wn(k.slice(2))+', '+plus(k.slice(2),3).slice(0,4):/^m-/.test(k)?my(start(k.slice(2))):full(k)}
@@ -118,10 +119,10 @@ function find(){const q=(drafts.q||'').trim().toLowerCase();if(!q)return'';const
  return r.length?`<div class="hols">${r.map(([id,d])=>{const k=d.k=='note'?id.slice(2):d.d;return `<button data-a="jump" data-d="${esc(k)}"><span class="dim">${esc(where(k))}</span><span>${esc(d.t.length>120?d.t.slice(0,120)+'…':d.t)}</span></button>`}).join('')}</div>`:'<p class="dim" style="margin-top:10px">Nothing matches that yet.</p>'}
 function draw(){dirty=false;if(ready)for(const e of document.querySelectorAll('textarea[data-n]'))if(e.id in drafts)saveNote(e);locate();$('yr').textContent=Y;const a=document.activeElement?.id,m=mi(date),r=document.documentElement.style;r.setProperty('--acl',PAL[m][4]);r.setProperty('--acd',ACD[m]);
  $('app').innerHTML=V[view]();for(const b of document.querySelectorAll('.top button'))b.setAttribute('aria-current',b.dataset.v==view);
- if(a&&document.activeElement?.id!=a)$(a)?.focus({preventScroll:true});loadWeather()}
-const show=(v,d)=>{view=v;if(/^\d{4}-\d\d-\d\d$/.test(d))date=clamp(d);draw();scrollTo(0,0)};
+ if(a&&document.activeElement?.id!=a)$(a)?.focus({preventScroll:true});loadWeather();if(view=='settings'&&ready&&admin&&!users)loadUsers()}
+const show=(v,d)=>{view=v;if(v=='settings')users=null;if(/^\d{4}-\d\d-\d\d$/.test(d))date=clamp(d);draw();scrollTo(0,0)};
 function saveNote(e){const id=e.dataset.n,t=e.value;delete drafts[id];if(!ready||(docs.get(id)?.t||'')==t)return;put(id,{k:'note',t})}
-const typing=()=>/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||$('dlg').open||$('sdlg').open||$('pdlg').open;
+const typing=()=>/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||$('dlg').open||$('sdlg').open||$('pdlg').open||$('udlg').open;
 let nt=0;
 const A={
  m:b=>show('month',Y+'-'+pad(+b.dataset.m+1)+'-01'),day:b=>show('month',b.dataset.d),wk:b=>show('week',clamp(b.dataset.d)),pick:b=>{date=b.dataset.d;draw()},
@@ -167,7 +168,7 @@ async function sync(){if(gone401)return;if(working){again=true;return}working=tr
    for(const[i,d]of batch)if(pending.get(i)===d)pending.delete(i);keep()}
   const a=await api('/api/entries?since='+rev);let changed=!ready;
   if(!user){user=a.user;$('who').textContent='Signed in as '+user+'. ';try{pending=new Map(JSON.parse(localStorage.getItem(key())||'[]'))}catch{}if(pending.size)again=true}
-  if(owner!=!!a.owner||registration!=!!a.registration){owner=!!a.owner;registration=!!a.registration;changed=true}
+  if(admin!=!!a.admin||registration!=!!a.registration){admin=!!a.admin;registration=!!a.registration;changed=true}
   rev=a.rev;for(const[i,d]of a.entries)if(!pending.has(i)&&JSON.stringify(docs.get(i)??null)!=JSON.stringify(d)){d?docs.set(i,d):docs.delete(i);changed=true}
   if(!ready){for(const[i,d]of pending)d?docs.set(i,d):docs.delete(i);ready=true}
   say('');if(changed){if(typing())dirty=true;else draw()}
@@ -184,6 +185,14 @@ A.out=()=>leave(false);A.outall=()=>leave(true);
 A.theme=b=>{theme.set(b.dataset.t);draw()};
 A.reg=async()=>{try{await api('/api/registration'+(registration?'':'?on'),{method:'POST'});await sync()}catch{if(!gone401)toast('Couldn’t change that. Check the connection.')}};
 A.pw=()=>{$('pf').reset();$('p-msg').textContent='';$('p-u').value=user;$('pdlg').showModal()};A.pclose=()=>$('pdlg').close();
+// The admin's list of accounts, fetched each time Settings is opened
+let users=null,doomed=null;
+const amount=n=>n<1024?n+' bytes':n<1048576?Math.round(n/1024)+' KB':(n/1048576).toFixed(1)+' MB';
+function people(){return !users?'<p class="dim">Getting the accounts…</p>':users.bad?'<p>The accounts couldn’t be loaded. Open Settings again to retry.</p>':`<ul class="list">${users.map(u=>`<li><span class="it">${esc(u.name)}${u.admin?' (admin)':''}<small>${u.entries} ${u.entries==1?'entry':'entries'}, ${amount(u.size)}. ${u.seen?'Last visit about '+full(F(u.seen)):'Not signed in anywhere'}</small></span>${u.admin?'':`<button class="btn del" data-a="uask" data-i="${u.id}" aria-label="Delete ${esc(u.name)}"${off()}>Delete</button>`}</li>`).join('')}</ul>`}
+async function loadUsers(){try{users=(await api('/api/users')).users}catch{users={bad:true}}if($('users'))$('users').innerHTML=people()}
+A.uask=b=>{doomed=users.find(u=>u.id==b.dataset.i);if(!doomed)return;$('u-n').textContent=doomed.name;$('udlg').showModal()};A.uclose=()=>$('udlg').close();
+A.udel=async b=>{b.disabled=true;try{await api('/api/users',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({delete:doomed.id,name:doomed.name})});toast('Deleted '+doomed.name)}catch{if(!gone401)toast('Couldn’t delete that account. Check the list and try again.')}
+ b.disabled=false;$('udlg').close();await loadUsers()};
 async function savePassword(){const err=t=>$('p-msg').textContent=t,b=$('pf').querySelector('.btn');err('');if($('p-n').value!=$('p-r').value)return err('The two new passwords don’t match.');
  b.disabled=true;
  try{await api('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current:$('p-c').value,password:$('p-n').value})});$('pf').reset();$('pdlg').close();toast('Password changed. Other devices are signed out.')}
