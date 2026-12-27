@@ -4,11 +4,11 @@ A private planner website that you run yourself, on your own computer or on a sm
 
 - Year, month and week views, with tasks, repeating events, notes and habits
 - Goals for each quarter, and a "detox" page for swapping bad habits for better ones
-- Meal plans for a week or a month, built around your body, goal and diet, with calories, protein, carbs, fat and fibre counted
+- Meal plans for a week or a month, built around your body, goal and diet, with calories, protein, carbs, fat and fibre counted, and a shopping list
 - Exercise programs made for your goal and equipment, or your own, with a log of every set and a hint when to add weight
 - A front page with a live sky: the sun, moon and weather over your city as they are right now
 - Public holidays, daylight hours and current weather for 17 countries
-- Light and dark mode
+- Light and dark mode, and a layout for phones
 - Separate accounts, so family or friends can have their own planner
 - Covers 2027 to 2036
 
@@ -26,9 +26,17 @@ It needs only [Node.js](https://nodejs.org/) or Docker. There are no other packa
 |---|---|
 | ![Goals for each quarter of the year, some ticked off](docs/screenshots/goals.png) | ![Habit swaps with a calendar showing the days they were done](docs/screenshots/detox.png) |
 
-| Meals | Exercise |
+| Meals | Daily targets |
 |---|---|
-| ![Meals for one day with calories, protein, carbs, fat and fibre against their targets, and a table for the week](docs/screenshots/meals.png) | ![A workout with sets, repetitions and weights to tick off, and the week beside it](docs/screenshots/exercise.png) |
+| ![Meals for one day with calories, protein, carbs, fat and fibre against their targets, and a table for the week](docs/screenshots/meals.png) | ![Daily calories, protein, carbs, fat and fibre worked out from age, height, weight and activity](docs/screenshots/meals-targets.png) |
+
+| Shopping list | Exercise |
+|---|---|
+| ![Shopping list for a week, grouped by kind of food, with some things ticked off](docs/screenshots/meals-shopping.png) | ![A workout with sets, repetitions and weights to tick off, a suggestion for more weight, and the week beside it](docs/screenshots/exercise.png) |
+
+| Exercise program | Exercise progress |
+|---|---|
+| ![A program with three workouts, and the start date, length and workout days for putting it on the calendar](docs/screenshots/exercise-program.png) | ![Workout totals, and a chart and history for the dumbbell bench press](docs/screenshots/exercise-progress.png) |
 
 **On a phone:**
 
@@ -36,6 +44,10 @@ It needs only [Node.js](https://nodejs.org/) or Docker. There are no other packa
   <img src="docs/screenshots/phone-year.png" width="32%" alt="Year view on a phone, with daylight and weather">
   <img src="docs/screenshots/phone-month-dark.png" width="32%" alt="Month view on a phone in dark mode">
   <img src="docs/screenshots/phone-detox.png" width="32%" alt="Detox view on a phone">
+</p>
+<p>
+  <img src="docs/screenshots/phone-meals.png" width="32%" alt="Meals for one day on a phone, with the bar for switching pages at the bottom">
+  <img src="docs/screenshots/phone-exercise.png" width="32%" alt="A workout on a phone">
 </p>
 
 The entries in these pictures are made up.
@@ -237,7 +249,7 @@ Only `name` is needed. The day can be a number, a weekday or a date. If the numb
 
 **How the targets are calculated:** energy at rest comes from the Mifflin-St Jeor formula and is multiplied by an activity factor. A goal of losing or gaining adds or removes 7,700 kcal for each kilo. The planner won't plan a very low intake, weight loss for someone underweight, pregnant or breastfeeding, or any targets for people under 18. Everything is an estimate for healthy adults, not medical advice.
 
-Nutrition values are from the U.S. Department of Agriculture's [FoodData Central](https://fdc.nal.usda.gov/) (SR Legacy). Carbs include fibre, as on American labels. European labels leave it out. To add foods or recipes for everyone on your planner, edit `app/public/foods.js` and restart.
+Nutrition values are from the U.S. Department of Agriculture's [FoodData Central](https://fdc.nal.usda.gov/) (SR Legacy). Carbs include fibre, as on American labels. European labels leave it out.
 
 ## Exercise
 
@@ -257,7 +269,7 @@ Monday,Plank,3,30 s,,45,
 Thursday,Run,1,25 min,,,Easy pace
 ```
 
-To add exercises for everyone on your planner, edit `app/public/exercises.js` and restart. The programs are general advice for healthy adults. Ask a doctor first if you have a health condition or an injury.
+The programs are general advice for healthy adults. Ask a doctor first if you have a health condition or an injury.
 
 ## Everyday tasks
 
@@ -290,13 +302,14 @@ docker compose restart
 
 ### Back up
 
-- **Your own entries:** Settings > Save backup. Restore backup brings them back, also on another planner.
+- **Your own entries:** Settings > Save backup. This includes your meals, measurements, programs and workout log. Restore backup brings them back, also on another planner.
 - **Everything, with all accounts:** stop the planner, copy `data/planner.db` somewhere safe, and start it again. To restore, stop it and put the file back.
 
 ## Settings and customising
 
-- **Location:** each person picks a country and city in Settings. This sets the holidays, the first day of the week, daylight and weather. Iceland is used until they choose. Holidays that apply only in some regions are listed but not marked as public holidays.
+- **Location:** each person picks a country and city in Settings. This sets the holidays, the first day of the week, daylight, weather and the sky on the front page. Iceland is used until they choose. Holidays that apply only in some regions are listed but not marked as public holidays.
 - **More countries or cities:** edit `app/public/places.js`. The comments at the top explain the format. Restart afterwards.
+- **More foods, recipes or exercises:** edit `app/public/foods.js` or `app/public/exercises.js`, and restart. This adds them for everyone on your planner. Each person can also add their own meals and exercises in the planner itself.
 - **More years:** change `LAST` at the top of the same file. New Zealand's Matariki dates are a fixed list there, so extend that too.
 - **Another port:** with Node.js, set `PORT` the same way as `DATA_DIR`. With Docker, change the first `8027` in the `ports` line of `compose.local.yaml` (or `compose.yaml` if you use the tunnel setup), for example `"127.0.0.1:9000:8027"`.
 - **Weather** comes from [Open-Meteo](https://open-meteo.com/), which is free for non-commercial use and needs no account. The rest of the planner works without it.
