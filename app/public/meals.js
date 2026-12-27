@@ -160,8 +160,8 @@ const unknown=()=>{const u=listed().filter(([k])=>!diet.has(FOODS,k)).map(f=>f[0
 // The numbers move by as much as the known ingredients change, so what came from a label isn't lost
 function recount(){const s=diet.sum(listed());M.m=M.m.map((n,i)=>Math.max(0,n+s[i]-M.sum[i]));M.sum=s;nutrition();unknown()}
 dlg.addEventListener('input',e=>{const t=e.target;if(t.id=='md-q'){M.q=t.value.trim();fill()}else if(t.dataset.m)M.m[t.dataset.m]=diet.num(t.value,20000);else if('if'in t.dataset||'ig'in t.dataset){recount();const last=[...dlg.querySelectorAll('.ir')].at(-1);if(last.contains(t)&&t.value)last.insertAdjacentHTML('afterend',ROW())}});
-function saveMeal(){const t=$('mx-t').value.trim(),x=M.x,h=$('mx-h').value.trim();if(!t)return;const same=x?.r&&h==diet.method(x).trim();
- const n=diet.meal({i:x?.i,s:$('mx-s').value,t,f:listed(),m:diet.tidy(M.m),...(same?{r:x.r}:{h}),e:x?.e}),p=M.p,L=at(p);
+function saveMeal(){const t=$('mx-t').value.trim(),x=M.x,h=$('mx-h').value.trim();if(!t)return;const p=M.p,L=at(p),same=x?.r&&h==diet.method(x).trim();
+ const n=diet.meal({i:x?.i,s:$('mx-s').value,t,f:listed(),m:diet.tidy(M.m),...(same?{r:x.r}:{h}),e:(L.find(y=>y.i==x?.i)||x)?.e});
  if($('mx-k')?.checked)put(nid(),{k:'mealown',t,at:Date.now(),x:{...n,i:diet.id(),e:undefined}});
  if(store(p,x&&L.some(y=>y.i==x.i)?L.map(y=>y.i==x.i?n:y):[...L,n])===false)return;dlg.close()}
 

@@ -271,6 +271,17 @@ Thursday,Run,1,25 min,,,Easy pace
 
 The programs are general advice for healthy adults. Ask a doctor first if you have a health condition or an injury.
 
+## Syncing
+
+Changes show up on your other open devices within a second or two. If the live connection is blocked, for example by a proxy, they arrive within about 20 seconds.
+
+- **Without a connection,** an open page keeps your changes in that browser and sends them when the server is back.
+- **If two devices change the same entry,** the changes are combined. If both changed the same detail, such as the name of a program, the later one is kept. If both changed the same line of a note, both versions stay in the note.
+- **If one device deletes an entry that another has edited,** the edited entry stays.
+- **After an update of the planner,** open pages load the new version by themselves once you're not in the middle of something.
+
+Putting a program on the calendar copies its workouts to those days. Changing the program later doesn't change days that are already on the calendar.
+
 ## Everyday tasks
 
 Run these in the planner folder. With Node.js, set `DATA_DIR` first, as in step 3 of the installation.

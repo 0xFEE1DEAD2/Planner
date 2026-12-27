@@ -131,7 +131,7 @@ function write(p,x){M={p,i:x?.i,x};if(!$('moves').children.length)$('moves').inn
 <div class="row"><button class="btn">Save</button><button type="button" class="btn q" data-a="xdone">Cancel</button></div></form>`)}
 dlg.addEventListener('input',e=>{const t=e.target;if(t.id=='xd-q'){M.q=t.value.trim();fill()}else if(t.id=='xe-t'){const x=names().find(([,x])=>x.n.toLowerCase()==t.value.trim().toLowerCase());if(x)$('xe-u').value=x[1].unit}});
 function saveEntry(){const t=$('xe-t').value.trim(),v=k=>diet.num($('xe-'+k).value),k=names().find(([,x])=>x.n.toLowerCase()==t.toLowerCase())?.[0]||t,u=$('xe-u').value,p=M.p,L=at(p),x=M.x;if(!t)return;
- const n=gym.exercise({i:x?.i,e:k,u,n:v('n'),lo:v('lo'),hi:v('hi'),w:back({u:has(k)?EXERCISES[k].unit:u},v('w')),rest:v('rest'),note:$('xe-note').value,log:x?.e==k?x?.log:undefined});
+ const n=gym.exercise({i:x?.i,e:k,u,n:v('n'),lo:v('lo'),hi:v('hi'),w:back({u:has(k)?EXERCISES[k].unit:u},v('w')),rest:v('rest'),note:$('xe-note').value,log:x?.e==k?(L.find(y=>y.i==x.i)||x).log:undefined});
  if(store(p,x&&L.some(y=>y.i==x.i)?L.map(y=>y.i==x.i?n:y):[...L,n])===false)return;dlg.close()}
 
 const A={

@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user INTEGER NOT NUL
 CREATE TABLE IF NOT EXISTS entries(user INTEGER NOT NULL REFERENCES users(id), id TEXT NOT NULL, data TEXT, rev INTEGER NOT NULL, PRIMARY KEY(user,id));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS by_rev ON entries(user,rev);`);
+// When each entry was last edited, so that the later of two edits wins. Databases from older versions don't have it yet.
+if (!db.prepare("SELECT 1 FROM pragma_table_info('entries') WHERE name='at'").get()) db.exec('ALTER TABLE entries ADD COLUMN at INTEGER NOT NULL DEFAULT 0');
 
 // ---- passwords: stored only as a salted scrypt hash, never as text
 const kdf = promisify(scrypt), COST = { N: 65536, r: 8, p: 2, maxmem: 128 * 1024 * 1024 };
@@ -112,9 +114,11 @@ const HEAD = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Robots-Tag': 'noindex, nofollow', 'Cross-Origin-Opener-Policy': 'same-origin',
 };
 const file = n => readFileSync(join(PUB, n));
-const STATIC = Object.fromEntries([['app.js', 'text/javascript'], ['scene.js', 'text/javascript'], ['login.js', 'text/javascript'], ['theme.js', 'text/javascript'], ['places.js', 'text/javascript'], ['foods.js', 'text/javascript'], ['diet.js', 'text/javascript'], ['meals.js', 'text/javascript'], ['exercises.js', 'text/javascript'], ['gym.js', 'text/javascript'], ['workouts.js', 'text/javascript'], ['chart.js', 'text/javascript'], ['sky.js', 'text/javascript'], ['login.css', 'text/css'], ['fonts.css', 'text/css'], ['figtree.woff2', 'font/woff2'], ['familjen.woff2', 'font/woff2'], ['icon-192.png', 'image/png'], ['icon-512.png', 'image/png'], ['manifest.webmanifest', 'application/manifest+json'], ['FONT-LICENSES.txt', 'text/plain']]
+const STATIC = Object.fromEntries([['app.js', 'text/javascript'], ['scene.js', 'text/javascript'], ['login.js', 'text/javascript'], ['theme.js', 'text/javascript'], ['places.js', 'text/javascript'], ['foods.js', 'text/javascript'], ['diet.js', 'text/javascript'], ['meals.js', 'text/javascript'], ['exercises.js', 'text/javascript'], ['gym.js', 'text/javascript'], ['workouts.js', 'text/javascript'], ['chart.js', 'text/javascript'], ['merge.js', 'text/javascript'], ['sky.js', 'text/javascript'], ['login.css', 'text/css'], ['fonts.css', 'text/css'], ['figtree.woff2', 'font/woff2'], ['familjen.woff2', 'font/woff2'], ['icon-192.png', 'image/png'], ['icon-512.png', 'image/png'], ['manifest.webmanifest', 'application/manifest+json'], ['FONT-LICENSES.txt', 'text/plain']]
   .map(([n, t]) => ['/' + n, { body: file(n), type: /^text|json/.test(t) ? t + '; charset=utf-8' : t }]));
-const APP = file('index.html'), LOGIN = file('login.html').toString(), REGISTER = file('register.html').toString();
+// The version of the page. Its files are asked for by version, so no cache can mix old and new ones, and open pages notice an update.
+const BUILD = sha(Object.values(STATIC).map(f => sha(f.body)).join() + file('index.html')).slice(0, 12), RUN = randomBytes(6).toString('hex');
+const APP = file('index.html').toString().replace(/(src|href)="(\/[\w.-]+\.(?:js|css))"/g, `$1="$2?v=${BUILD}"`), LOGIN = file('login.html').toString(), REGISTER = file('register.html').toString();
 
 const send = (r, code, body = '', h = {}) => { r.writeHead(code, { ...HEAD, ...(r.req.headers['x-forwarded-proto'] === 'https' && { 'Strict-Transport-Security': 'max-age=15552000' }), 'Cache-Control': 'no-store', 'Content-Length': Buffer.byteLength(body), ...h }); r.end(body); };
 const json = (r, code, o, h) => send(r, code, JSON.stringify(o), { 'Content-Type': 'application/json; charset=utf-8', ...h });
@@ -243,29 +247,61 @@ function deleteUser(id, name) {
 }
 
 const validId = i => typeof i === 'string' && /^[\w-]{1,64}$/.test(i);
+const isRev = n => Number.isSafeInteger(n) && n >= 0;
+// Each change is [id, entry or null, rev it was based on, ms since the edit]. If another device has changed the entry
+// since that rev, nothing is overwritten: the current one is sent back, and the page combines the two and tries again.
+// Pages opened before an update send no rev. Their changes are saved as they are.
 function save(user, list) {
-  if (!Array.isArray(list) || list.length > 500) return 0;
-  for (const c of list) if (!Array.isArray(c) || !validId(c[0]) || !(c[1] === null || typeof c[1] === 'object' && !Array.isArray(c[1])) || JSON.stringify(c[1])?.length > 65536) return 0;
+  if (!Array.isArray(list) || list.length > 500) return null;
+  for (const c of list) if (!Array.isArray(c) || !validId(c[0]) || !(c[1] === null || typeof c[1] === 'object' && !Array.isArray(c[1])) || JSON.stringify(c[1])?.length > 65536 || c[2] != null && !isRev(c[2])) return null;
+  const saved = [], conflicts = [], now = Date.now();
   db.exec('BEGIN IMMEDIATE');
   try {
-    let rev = db.prepare('SELECT COALESCE(MAX(rev),0) r FROM entries WHERE user=?').get(user).r;
+    const first = db.prepare('SELECT COALESCE(MAX(rev),0) r FROM entries WHERE user=?').get(user).r; let rev = first;
     const count = db.prepare('SELECT COUNT(*) c FROM entries WHERE user=?').get(user).c;
     if (count + list.length > 50000) throw Object.assign(new Error('full'), { code: 413 });
     const size = () => db.prepare('SELECT COALESCE(SUM(LENGTH(CAST(data AS BLOB))),0) n FROM entries WHERE user=?').get(user).n, before = size();
-    const put = db.prepare('INSERT INTO entries VALUES(?,?,?,?) ON CONFLICT(user,id) DO UPDATE SET data=excluded.data,rev=excluded.rev');
-    for (const [id, d] of list) put.run(user, id, d === null ? null : JSON.stringify(d), ++rev);
+    const get = db.prepare('SELECT data,rev,at FROM entries WHERE user=? AND id=?');
+    const put = db.prepare('INSERT INTO entries(user,id,data,rev,at) VALUES(?,?,?,?,?) ON CONFLICT(user,id) DO UPDATE SET data=excluded.data,rev=excluded.rev,at=excluded.at');
+    for (const [id, d, base, age] of list) {
+      const data = d === null ? null : JSON.stringify(d), old = get.get(user, id);
+      // Already here, for example because the answer to an earlier try got lost
+      if (base != null && (old?.data ?? null) === data) { saved.push([id, old?.rev ?? 0]); continue; }
+      if (base != null && (old?.rev ?? 0) !== base) { conflicts.push([id, old?.data ? JSON.parse(old.data) : null, old?.rev ?? 0, Math.max(0, now - (old?.at ?? 0))]); continue; }
+      put.run(user, id, data, ++rev, now - (age > 0 && age < now ? Math.round(age) : 0)); saved.push([id, rev]);
+    }
     // Over the limit, changes that free up space are still accepted.
     const after = size(); if (after > QUOTA && after > before) throw Object.assign(new Error('full'), { code: 413 });
-    db.exec('COMMIT'); return 1;
+    db.exec('COMMIT');
+    if (rev > first) announce(user, rev);
+    return { saved, conflicts };
   } catch (e) { db.exec('ROLLBACK'); throw e; }
 }
 
+// ---- live updates: every open page keeps one connection, and hears at once that there is something new to fetch
+const live = new Map(), LIVE_MAX = 20, PING = 20e3;
+const announce = (user, rev) => { for (const l of live.get(user) || []) l.r.write(`data: ${rev}\n\n`); };
+function listen(q, r, s) {
+  const mine = live.get(s.user) || new Set();
+  if (mine.size >= LIVE_MAX) return send(r, 204); // the page then checks every 20 seconds instead
+  live.set(s.user, mine);
+  r.writeHead(200, { ...HEAD, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store, no-transform', 'X-Accel-Buffering': 'no', Connection: 'close' });
+  const me = { r, token: s.token }; mine.add(me);
+  r.write(`retry: 3000\ndata: ${db.prepare('SELECT COALESCE(MAX(rev),0) r FROM entries WHERE user=?').get(s.user).r}\n\n`);
+  r.once('close', () => { mine.delete(me); if (!mine.size && live.get(s.user) === mine) live.delete(s.user); });
+}
+// Also ends the connections of sessions that were signed out.
+setInterval(() => {
+  const valid = db.prepare('SELECT 1 FROM sessions WHERE token=? AND expires>?');
+  for (const mine of live.values()) for (const l of mine) if (valid.get(l.token, Date.now())) l.r.write('event: ping\ndata:\n\n'); else l.r.end();
+}, PING).unref();
+
 // One page of changes, about 1 MB at most. The page asks again while there is more.
 function changes(user, since) {
-  const entries = []; let rev = since, size = 0, more = false;
-  for (const x of db.prepare('SELECT id,data,rev FROM entries WHERE user=? AND rev>? ORDER BY rev').iterate(user, since)) {
+  const now = Date.now(), entries = []; let rev = since, size = 0, more = false;
+  for (const x of db.prepare('SELECT id,data,rev,at FROM entries WHERE user=? AND rev>? ORDER BY rev').iterate(user, since)) {
     if (size > 1024 * 1024) { more = true; break; }
-    size += 40 + (x.data?.length || 0); rev = x.rev; entries.push([x.id, x.data && JSON.parse(x.data)]);
+    size += 40 + (x.data?.length || 0); rev = x.rev; entries.push([x.id, x.data && JSON.parse(x.data), x.rev, Math.max(0, now - x.at)]);
   }
   return { rev, more, entries };
 }
@@ -297,16 +333,20 @@ const server = http.createServer(async (q, r) => {
     }
     if (!p.startsWith('/api/')) return send(r, 404, 'Not found', { 'Content-Type': 'text/plain' });
     if (!s) return json(r, 401, { error: 'signed out' });
+    if (p === '/api/live' && q.method === 'GET') return listen(q, r, s);
     if (!enter(s.user, r)) return json(r, 429, { error: 'too many requests at once' }, { Connection: 'close' });
     if (p === '/api/entries' && get) {
       const since = Math.max(0, parseInt(url.searchParams.get('since')) || 0);
-      return json(r, 200, { user: s.name, ...(isAdmin(s.user) && { admin: true, registration: registrationOn() }), ...changes(s.user, since) });
+      return json(r, 200, { user: s.name, build: BUILD, run: RUN, ...(isAdmin(s.user) && { admin: true, registration: registrationOn() }), ...changes(s.user, since) });
     }
     if (p === '/api/entries' && q.method === 'POST') {
       let b; try { b = JSON.parse(await body(q, 2.5 * 1024 * 1024)); } catch (e) { return json(r, e.code || 400, { error: 'bad request' }, { Connection: 'close' }); }
       // Checked again after the upload: the account may be gone by now and its number given to a new one.
       if (!sessionOf(q)) return json(r, 401, { error: 'signed out' });
-      return save(s.user, b?.changes) ? json(r, 200, { ok: true }) : json(r, 400, { error: 'bad entries' });
+      // Someone else has signed in to this browser since the page was opened. These entries aren't theirs.
+      if (b?.user !== undefined && b.user !== s.name) return json(r, 409, { error: 'other account' });
+      const done = save(s.user, b?.changes);
+      return done ? json(r, 200, { ok: true, ...done }) : json(r, 400, { error: 'bad entries' });
     }
     if (p === '/api/weather' && get) {
       const code = url.searchParams.get('place'), city = Object.hasOwn(PLACES, code) && PLACES[code].c.find(c => c[0] === url.searchParams.get('city'));

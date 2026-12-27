@@ -33,7 +33,7 @@ const ar=d=>`<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-w
 // ---- state and saving
 let view='month',date=clamp(today()),drafts={},docs=new Map(),ready=false,dirty=false,undo=null,tt=0,edit=null,user='',admin=false,registration=false;
 const say=t=>$('say').textContent=t;
-const put=(id,d)=>{docs.set(id,d);queue(id,d)},del=id=>{docs.delete(id);queue(id,null)};
+const put=(id,d)=>{d=JSON.parse(JSON.stringify(d));docs.set(id,d);queue(id,d)},del=id=>{docs.delete(id);queue(id,null)};
 const nid=()=>'i'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
 function toast(t,u){undo=u||null;const e=$('toast');e.hidden=false;e.firstChild.textContent=t;e.lastChild.hidden=!u;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,7000)}
 const items=()=>[...docs].filter(([,d])=>d.k=='item');
@@ -129,11 +129,23 @@ function find(){const q=(drafts.q||'').trim().toLowerCase();if(!q)return'';const
 // A refresh stays on the same page and date. A new tab starts at this month. Today is not stored, so it moves on overnight.
 function remember(){try{sessionStorage.setItem('planner-place',JSON.stringify([view,date==clamp(today())?'':date,meals.place(),gymPage.place()]))}catch{}}
 function recall(){try{const[v,d,m,g]=JSON.parse(sessionStorage.getItem('planner-place'));meals.recall(m);gymPage.recall(g);if(Object.hasOwn(V,v))view=v;if(real(d))date=clamp(d)}catch{}}
-function draw(){dirty=false;if(ready)for(const e of document.querySelectorAll('textarea[data-n]'))if(e.id in drafts)saveNote(e);locate();$('yr').textContent=Y;remember();const a=document.activeElement?.id,m=mi(date),r=document.documentElement.style;r.setProperty('--acl',PAL[m][4]);r.setProperty('--acd',ACD[m]);
+function draw(){dirty=false;if(ready)for(const e of notes())if(e.id in drafts)saveNote(e);locate();$('yr').textContent=Y;remember();const f=document.activeElement,a=f?.id,sel=a&&/^(INPUT|TEXTAREA)$/.test(f.tagName)?[f.selectionStart,f.selectionEnd,f.scrollTop]:null,m=mi(date),r=document.documentElement.style;r.setProperty('--acl',PAL[m][4]);r.setProperty('--acd',ACD[m]);
  $('app').innerHTML=V[view]();for(const b of document.querySelectorAll('.top button'))b.setAttribute('aria-current',b.dataset.v==view);
- if(a&&document.activeElement?.id!=a)$(a)?.focus({preventScroll:true});loadWeather();if(view=='settings'&&ready&&admin&&!users)loadUsers()}
+ for(const e of notes()){if(!(e.id in drafts))e.value=noteText(e.id);shown.set(e.id,e.value)} // set here too, because HTML drops a blank first line
+ if(a&&document.activeElement?.id!=a){const e=$(a);e?.focus({preventScroll:true});if(e&&sel)try{e.scrollTop=sel[2];if(sel[0]!=null)e.setSelectionRange(sel[0],sel[1])}catch{}}loadWeather();if(view=='settings'&&ready&&admin&&!users)loadUsers()}
 const show=(v,d)=>{view=v;if(v=='settings')users=null;if(real(d))date=clamp(d);draw();scrollTo(0,0)};
-function saveNote(e){const id=e.dataset.n,t=e.value;delete drafts[id];if(!ready||(docs.get(id)?.t||'')==t)return;put(id,{k:'note',t})}
+// shown: the text each note box was last filled with. If another device has changed the note since, both changes are combined.
+const shown=new Map(),notes=()=>document.querySelectorAll('textarea[data-n]'),noteText=id=>(docs.get(id)?.t||'').replace(/\r\n?/g,'\n');
+function saveNote(e){const id=e.dataset.n;delete drafts[id];if(!ready)return;const now=noteText(id),t=merge.text(shown.get(id)??now,e.value,now);if(t!=now)put(id,{k:'note',t});fillNote(e,t)}
+function fillNote(e,t){shown.set(e.id,t);const old=e.value;if(old==t)return;const at=e.selectionStart,end=e.selectionEnd,on=document.activeElement==e,top=e.scrollTop,go=n=>t.startsWith(old.slice(0,n))?n:Math.max(0,t.length-(old.length-n));e.value=t;if(on){e.setSelectionRange(go(at),go(end));e.scrollTop=top}}
+// A change from another device is shown at once, except in the middle of typing or choosing something.
+let touched=0;for(const ev of['input','keydown','pointerdown'])document.addEventListener(ev,()=>touched=Date.now(),true);
+const idle=()=>Date.now()-touched,unsaved=e=>e?.tagName=='INPUT'&&e.type!='checkbox'&&e.id in drafts;
+const held=()=>{const e=document.activeElement;return!!document.querySelector('dialog[open]')||/^(INPUT|TEXTAREA|SELECT)$/.test(e?.tagName)&&(unsaved(e)||idle()<(e.tagName=='INPUT'?3000:10000))};
+function refresh(){for(const e of notes())if(!(e.id in drafts))fillNote(e,noteText(e.id));if(held())dirty=true;else draw()}
+setInterval(()=>{if(dirty){if(!held())draw();else if(idle()>30000&&unsaved(document.activeElement)&&!document.querySelector('dialog[open]'))document.activeElement.blur()}
+ // The planner was updated on the server: load the new version once nothing is in progress.
+ if(newer&&!pending.size&&!held()&&idle()>5000&&!Object.keys(drafts).length&&$('rest').hidden&&$('toast').hidden)try{if(sessionStorage.getItem('planner-build')==newer)newer='';else{sessionStorage.setItem('planner-build',newer);location.reload()}}catch{newer=''}},1000);
 const typing=()=>/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)||!!document.querySelector('dialog[open]');
 let nt=0;
 const A={...meals.actions,...gymPage.actions,
@@ -141,14 +153,14 @@ const A={...meals.actions,...gymPage.actions,
  sbegin:()=>{IDEAS.slice(0,3).forEach((x,i)=>addSwap(ym(date),...x,i));draw();scrollTo(0,0)},
  scopy:()=>{swaps(ym(step(date,-1))).forEach(([,d],i)=>addSwap(ym(date),d.from,d.to,i));draw();scrollTo(0,0)},
  sidea:b=>{addSwap(ym(date),...IDEAS[b.dataset.n]);draw();toast('Added to '+MN[mi(date)])},
- sedit:b=>{const d=docs.get(b.dataset.i);if(!d)return;edit={i:b.dataset.i};$('s-f').value=d.from||'';$('s-t').value=d.to;$('sdlg').showModal()},
+ sedit:b=>{const d=docs.get(b.dataset.i);if(!d)return;edit={i:b.dataset.i,d};$('s-f').value=d.from||'';$('s-t').value=d.to;$('sdlg').showModal()},
  sclose:()=>$('sdlg').close(),sdel:()=>{$('sdlg').close();gone(edit.i)},
  jump:b=>{const k=b.dataset.d;if(/^[dr]-/.test(k))return show('detox',start(k.slice(2)));/^(q|year)/.test(k)?show('goals',goalYear(k)+'-01-01'):/^w-/.test(k)?show('week',clamp(k.slice(2))):show('month',/^m-/.test(k)?start(k.slice(2)):k)},
  go:b=>{const n=+b.dataset.n;date=view=='week'||pages[view]?.weekly()?clamp(plus(mon(date),n*7)):clamp(step(date,/^(year|goals)$/.test(view)?n*12:n));draw()},
  tick:b=>{const i=b.dataset.i,s=b.dataset.d,d=docs.get(i);if(!d)return;put(i,{...d,done:isDone(d,s)?d.done.filter(x=>x!=s):[...(d.done||[]),s]});draw()},
  hab:b=>{const i=b.dataset.i,s=b.dataset.d,d=docs.get(i);if(!d)return;const o=d.on||[];put(i,{...d,on:o.includes(s)?o.filter(x=>x!=s):[...o,s]});draw()},
  hdel:b=>gone(b.dataset.i),
- edit:b=>{const i=b.dataset.i,d=docs.get(i);if(!d)return;edit={i,s:b.dataset.d};const c=d.d.length==10&&/^2/.test(d.d);$('e-d').min=LOW;$('e-d').max=HIGH;$('e-t').value=d.t;$('e-when').hidden=!c;$('e-d').value=c?d.d:'';$('e-time').value=d.time||'';$('e-rep').value=d.rep||'';$('e-skip').hidden=!d.rep;$('e-del').textContent=d.rep?'Delete all repeats':'Delete';$('dlg').showModal()},
+ edit:b=>{const i=b.dataset.i,d=docs.get(i);if(!d)return;edit={i,s:b.dataset.d,d};const c=d.d.length==10&&/^2/.test(d.d);$('e-d').min=LOW;$('e-d').max=HIGH;$('e-t').value=d.t;$('e-when').hidden=!c;$('e-d').value=c?d.d:'';$('e-time').value=d.time||'';$('e-rep').value=d.rep||'';$('e-skip').hidden=!d.rep;$('e-del').textContent=d.rep?'Delete all repeats':'Delete';$('dlg').showModal()},
  close:()=>$('dlg').close(),del:()=>{$('dlg').close();gone(edit.i)},
  skip:()=>{const d=docs.get(edit.i),i=edit.i;$('dlg').close();if(d){put(i,{...d,skip:[...(d.skip||[]),edit.s]});draw();toast('Removed from this day',()=>put(i,d))}},
  undo:()=>{undo?.();undo=null;$('toast').hidden=true;draw()}};
@@ -156,37 +168,74 @@ function gone(i){const d=docs.get(i);if(!d)return;del(i);draw();toast('Deleted',
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.v)return show(b.dataset.v);if(b.dataset.a)A[b.dataset.a](b)});
 document.addEventListener('input',e=>{const t=e.target;if(!t.id||t.closest('dialog'))return;drafts[t.id]=t.type=='checkbox'?t.checked:t.value;if(t.id=='q')$('res').innerHTML=find();if(t.dataset.n){clearTimeout(nt);nt=setTimeout(()=>saveNote(t),800)}});
 document.addEventListener('change',e=>{const t=e.target;if(!ready)return;if(pages[view])return pages[view].change(t);if(t.id!='loc'&&t.id!='city')return;put('location',{k:'pref',t:$('loc').value,...(t.id=='city'&&{city:t.value})});draw()});
-document.addEventListener('focusout',e=>{if(e.target.dataset?.n&&e.target.id in drafts){clearTimeout(nt);saveNote(e.target)}setTimeout(()=>{if(dirty&&!typing())draw()},350)});
+document.addEventListener('focusout',e=>{if(e.target.dataset?.n&&e.target.id in drafts){clearTimeout(nt);saveNote(e.target)}setTimeout(()=>{if(dirty&&!held())draw()},350)});
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id=='pf')return savePassword();if(!ready)return;const own=meals.submit(e.target.dataset.k)||gymPage.submit(e.target.dataset.k);if(own)return own();
- if(e.target.id=='ef'){const d=docs.get(edit.i),t=$('e-t').value.trim();if(!d||!t)return;const n={...d,t};if(!$('e-when').hidden){const nd=$('e-d').value||d.d;if(nd!=d.d&&!d.rep&&isDone(d,d.d))n.done=[nd];n.d=nd;n.time=$('e-time').value;n.rep=$('e-rep').value;if(nd!=d.d||n.rep!=(d.rep||''))n.skip=[]}put(edit.i,n);$('dlg').close();return draw()}
- if(e.target.id=='sf'){const d=docs.get(edit.i),to=$('s-t').value.trim();if(d&&to)put(edit.i,{...d,from:$('s-f').value.trim(),to});$('sdlg').close();return draw()}
+ if(e.target.id=='ef'){const d=edit.d,now=docs.get(edit.i),t=$('e-t').value.trim();if(!now||!t)return;const n={...d,t};if(!$('e-when').hidden){const nd=$('e-d').value||d.d;if(nd!=d.d&&!d.rep&&isDone(d,d.d))n.done=[nd];n.d=nd;n.time=$('e-time').value;n.rep=$('e-rep').value;if(nd!=d.d||n.rep!=(d.rep||''))n.skip=[]}put(edit.i,merge(d,n,now,true));$('dlg').close();return draw()}
+ if(e.target.id=='sf'){const d=edit.d,now=docs.get(edit.i),to=$('s-t').value.trim();if(now&&to)put(edit.i,merge(d,{...d,from:$('s-f').value.trim(),to},now,true));$('sdlg').close();return draw()}
  if(e.target.dataset.k=='swap'){const to=$('sw-t').value.trim();if(!to)return $('sw-t').focus();addSwap(ym(date),$('sw-f').value.trim(),to);delete drafts['sw-f'];delete drafts['sw-t'];draw();return toast('Added to '+MN[mi(date)])}
  const k=e.target.dataset.k,f=$('add-'+k),t=f?.value.trim();if(!t)return;const time=$('tm-'+k)?.value||'';
  put(nid(),k=='habit'?{k:'habit',t,on:[],at:Date.now()}:{k:'item',d:k,t,time,at:Date.now()});delete drafts['add-'+k];delete drafts['tm-'+k];f.focus();draw()});
 document.addEventListener('keydown',e=>{if(typing()||e.ctrlKey||e.metaKey||e.altKey||!/^(year|month|week|goals|detox|meals|exercise)$/.test(view))return;const n=e.key=='ArrowLeft'?-1:e.key=='ArrowRight'?1:0,b=n&&document.querySelector(`[data-a=go][data-n="${n}"]`);if(b&&!b.disabled)b.click()});
 let ow=innerWidth;addEventListener('resize',()=>{if(innerWidth!=ow){ow=innerWidth;if(!typing())draw()}});
 
-// ---- syncing: changes wait in a queue (kept in this browser until the server has them), then upload
-let rev=0,pending=new Map(),working=false,again=false,gone401=false,st=0,retry=0;
-const key=()=>'planner-queue:'+user;
-const keep=()=>{try{pending.size?localStorage.setItem(key(),JSON.stringify([...pending])):localStorage.removeItem(key())}catch{}};
-function queue(id,d){pending.set(id,d);keep();clearTimeout(st);st=setTimeout(sync,150)}
-async function api(path,opt){const r=await fetch(path,{...opt,cache:'no-store',signal:AbortSignal.timeout(20000)});
- if(r.status==401){gone401=true;ready=false;say('You’ve been signed out. Reload the page to sign in. Unsent changes are kept in this browser.');if(!typing())draw();throw Error('signed out')}
- if(!r.ok)throw Object.assign(Error('server'),{status:r.status});return r.json()}
-async function sync(){if(gone401)return;if(working){again=true;return}working=true;clearTimeout(retry);
- try{
-  if(user)while(pending.size){const batch=[...pending].slice(0,30);await api('/api/entries',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({changes:batch})});
-   for(const[i,d]of batch)if(pending.get(i)===d)pending.delete(i);keep()}
-  const a=await api('/api/entries?since='+rev);while(a.more){const b=await api('/api/entries?since='+a.rev);a.entries=a.entries.concat(b.entries);a.rev=b.rev;a.more=b.more}
-  let changed=!ready;
-  if(!user){user=a.user;$('who').textContent='Signed in as '+user+'. ';try{pending=new Map(JSON.parse(localStorage.getItem(key())||'[]'))}catch{}if(pending.size)again=true}
-  if(admin!=!!a.admin||registration!=!!a.registration){admin=!!a.admin;registration=!!a.registration;changed=true}
-  rev=a.rev;for(const[i,d]of a.entries)if(!pending.has(i)&&JSON.stringify(docs.get(i)??null)!=JSON.stringify(d)){d?docs.set(i,d):docs.delete(i);changed=true}
-  if(!ready){for(const[i,d]of pending)d?docs.set(i,d):docs.delete(i);ready=true}
-  say('');if(changed){if(typing())dirty=true;else draw()}
- }catch(e){if(!gone401){say(e.status==400||e.status==413?'The server refused a change. Save a backup, then reload the page.':ready?'Can’t reach your server. Changes are kept here and will sync when it’s back.':'Can’t reach your server. Trying again…');retry=setTimeout(sync,8000);again=false}}
- working=false;if(again){again=false;sync()}}
+// ---- syncing: changes wait in a queue (kept in this browser until the server has them), then upload.
+// Each one remembers what it was based on: base and rev. If another device changed the entry meanwhile, merge.js combines the two.
+// known: the server's version of every entry. run: which start of the server the revs belong to. top: the newest rev heard of during a sync.
+let rev=0,run='',top=0,newer='',pending=new Map(),known=new Map(),working=false,again=false,woken=false,gone401=false,st=0,retry=0,saving=false,call=null,es=null,heard=0;
+const QUEUE='planner-queue:',TAB=Math.random().toString(36).slice(2,12),BUILD=new URL(document.querySelector('script[src^="/app.js"]').src).searchParams.get('v');
+const str=x=>JSON.stringify(x??null),key=()=>QUEUE+user+':'+TAB;
+function keep(){saving=false;try{pending.size?localStorage.setItem(key(),JSON.stringify([...pending])):localStorage.removeItem(key());return true}catch{return false}}
+function queue(id,d){const p=pending.get(id),k=known.get(id);for(const x of pending.values())delete x.bad;
+ pending.set(id,{d,at:Date.now(),base:p?p.base:k?.d??null,rev:p?p.rev:k?.rev??0,sent:p?.sent||[]});if(!saving){saving=true;queueMicrotask(keep)}clearTimeout(st);st=setTimeout(sync,150)}
+// Changes left by this browser's other tabs and earlier visits. Sending one twice does no harm.
+function adopt(){try{const old=Object.keys(localStorage).filter(k=>k==QUEUE+user||k.startsWith(QUEUE+user+':')&&k!=key());
+ // Queues from before entries had revs say nothing about their age, so anything on the server counts as later.
+ for(const k of old)for(const[i,x]of JSON.parse(localStorage.getItem(k))){const q=k==QUEUE+user?{d:x,at:-1e13,base:null,rev:0,sent:[]}:x,p=pending.get(i);delete q.bad;
+  if(!p)pending.set(i,q);else{const[a,b]=p.at<q.at?[p,q]:[q,p],o=a.rev<b.rev?a:b;pending.set(i,{...o,d:merge(o.base,b.d,a.d,true),at:b.at,sent:[...a.sent,...b.sent,str(a.d),str(b.d)]})}}
+ if(keep())old.forEach(k=>localStorage.removeItem(k))}catch{}}
+async function api(path,{mine,...opt}={}){const c=new AbortController(),t=setTimeout(()=>c.abort(),20000);if(mine)call={c,at:Date.now()};
+ try{const r=await fetch(path,{...opt,cache:'no-store',signal:c.signal});
+  if(r.status==401){gone401=true;ready=false;es?.close();say('You’ve been signed out. Reload the page to sign in. Unsent changes are kept in this browser.');if(!typing())draw();throw Error('signed out')}
+  if(!r.ok)throw Object.assign(Error('server'),{status:r.status});return await r.json()}finally{clearTimeout(t)}}
+function parcel(list){for(const[,p]of list)if(!p.sent.includes(str(p.d)))p.sent=[...p.sent,str(p.d)].slice(-5);
+ return{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user,changes:list.map(([i,p])=>[i,p.d,p.rev,Math.max(0,Date.now()-p.at)])})}}
+// Takes in the server's version of an entry, age ms old. Returns whether something on the page changed.
+function take(i,d,r,age){known.set(i,{d,rev:r});const p=pending.get(i);let now=d;
+ if(p){if(p.rev==r)return false;
+  if(p.sent.includes(str(d))){pending.set(i,{...p,base:d,rev:r});return false} // our own earlier change, whose answer got lost
+  const later=Date.now()-p.at<=age;now=merge(p.base,p.d,d,later);if(str(now).length>65000)now=later?p.d:d;
+  if(str(now)==str(d))pending.delete(i);else pending.set(i,{d:now,at:later?p.at:Date.now()-age,base:d,rev:r,sent:[]})}
+ if(str(docs.get(i))==str(now))return false;now?docs.set(i,now):docs.delete(i);return true}
+async function push(){let changed=false;
+ for(;;){const list=[];let n=0;for(const[i,p]of pending){if(p.bad)continue;n+=str(p.d).length;if(list.length&&(p.alone||n>4e5||list.length==30))break;list.push([i,p]);if(p.alone)break}
+  if(!list.length)return changed;let a;
+  // One change the server won't take must not hold up the others.
+  try{a=await api('/api/entries',{mine:1,...parcel(list)})}catch(e){if(e.status!=400&&e.status!=413)throw e;for(const[,p]of list)p[list.length>1?'alone':'bad']=true;continue}
+  const sent=new Map(list);for(const[i,r]of a.saved){const p=sent.get(i),c=pending.get(i);known.set(i,{d:p.d,rev:r});if(c===p)pending.delete(i);else if(c)pending.set(i,{...c,base:p.d,rev:r,sent:[]})}
+  for(const c of a.conflicts)changed=take(...c)||changed;keep()}}
+async function pull(){const get=n=>api('/api/entries?since='+n,{mine:1});let a=await get(rev),changed=!ready;
+ if(user&&a.user!=user){location.reload();throw Error('other account')}
+ // After a restart the server may have a restored database, so compare everything once.
+ const all=!!run&&a.run!=run;if(all&&rev)a=await get(0);const list=a.entries;while(a.more){const b=await get(a.rev);list.push(...b.entries);a.rev=b.rev;a.more=b.more}
+ if(!user){user=a.user;$('who').textContent='Signed in as '+user+'. ';adopt()}
+ if(admin!=!!a.admin||registration!=!!a.registration){admin=!!a.admin;registration=!!a.registration;changed=true}
+ for(const x of list)changed=take(...x)||changed;
+ if(all){const seen=new Set(list.map(x=>x[0]));for(const[i,k]of[...known])if(k.rev&&!seen.has(i))changed=take(i,null,0,0)||changed}
+ rev=a.rev;run=a.run;if(a.build!=BUILD)newer=a.build;
+ if(!ready){for(const[i,p]of pending)p.d?docs.set(i,p.d):docs.delete(i);ready=true}
+ keep();return changed}
+async function sync(){if(gone401)return;if(working){again=true;return}working=true;again=false;top=0;clearTimeout(retry);let ok=false;
+ try{if(user&&await push())refresh();if(await pull())refresh();ok=true;say([...pending.values()].some(p=>p.bad)?'A change is too big, or your planner is full, so it is only in this browser. Shorten it or delete something you don’t need.':'')}
+ catch(e){if(e.status==409)location.reload();else if(!gone401&&!woken){say(ready?'Can’t reach your server. Changes are kept here and will sync when it’s back.':'Can’t reach your server. Trying again…');retry=setTimeout(sync,8000)}}
+ working=false;call=null;if(woken||ok&&(again||top>rev||[...pending.values()].some(p=>!p.bad))){woken=false;return sync()}listen()}
+// The server says when there is something new. Without this connection, the page still checks every 20 seconds.
+function listen(){if(!ready||gone401||document.hidden||es&&es.readyState!=2&&Date.now()-heard<50000)return;es?.close();heard=Date.now();es=new EventSource('/api/live');
+ es.onmessage=e=>{heard=Date.now();top=+e.data;if(!working&&top!=rev)sync()};es.addEventListener('ping',()=>heard=Date.now())}
+// A phone that wakes up may be waiting on a connection that died while it slept, so start over.
+function wake(){if(document.hidden)return;if(working&&call&&Date.now()-call.at>3000){woken=true;call.c.abort()}sync();listen()}
+// Leaving the page: send what is waiting in a way that still arrives if the page is closed. The queue is kept until a normal sync confirms it.
+function flush(){es?.close();es=null;const n=document.activeElement;if(n?.dataset?.n&&n.id in drafts){clearTimeout(nt);saveNote(n)}if(!user||gone401||!pending.size)return;keep();
+ const list=[];let size=0;for(const x of pending){size+=new Blob([str(x[1].d)]).size+200;if(size>6e4)break;if(!x[1].bad)list.push(x)}if(list.length)fetch('/api/entries',{...parcel(list),keepalive:true}).catch(()=>{})}
 A.save=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify([...docs],null,1)],{type:'application/json'}));a.download='planner-backup.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
 A.open=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!ready)return;
@@ -211,8 +260,8 @@ async function savePassword(){const err=t=>$('p-msg').textContent=t,b=$('pf').qu
  try{await api('/api/password',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({current:$('p-c').value,password:$('p-n').value})});$('pf').reset();$('pdlg').close();toast('Password changed. Other devices are signed out.')}
  catch(e){err(e.status==403?'The current password is wrong.':e.status==429?'Too many attempts. Wait 15 minutes and try again.':gone401?'You’ve been signed out. Reload the page.':'Couldn’t change the password. Try again.')}
  b.disabled=false}
-for(const ev of['online','focus','pageshow'])addEventListener(ev,()=>sync());
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)return sync();const n=document.activeElement;if(n?.dataset?.n&&n.id in drafts){clearTimeout(nt);saveNote(n);sync()}});
+for(const ev of['online','focus','pageshow'])addEventListener(ev,wake);
+addEventListener('pagehide',flush);document.addEventListener('visibilitychange',()=>{if(!document.hidden)return wake();flush();if(pending.size)sync()});
 setInterval(()=>{if(!document.hidden){sync();loadWeather()}},20000);
 setInterval(()=>{paintSky();if(view=='year'&&$('wx')&&!document.hidden)$('wx').innerHTML=weather()},60000);
 recall();say('Opening your planner…');draw();sync();
