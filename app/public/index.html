@@ -108,7 +108,8 @@ section{margin-top:36px}section>h2{margin-bottom:12px}
 .ideas button{display:flex;align-items:center;gap:12px;text-align:left;background:var(--soft);border-radius:14px;padding:12px 16px;min-height:64px;font-weight:600}.ideas small{display:block;font-weight:400;font-size:14px;color:var(--dim)}.ideas button::after{content:"+";margin-left:auto;font-size:24px;color:var(--ac)}
 .own{display:grid;gap:10px;margin-top:20px}@media(min-width:680px){.own{grid-template-columns:1fr 1fr auto;align-items:end}}.own label{font-weight:600;font-size:14px}.own input,.own select{margin-top:4px;font-weight:400}.loc{max-width:640px}@media(min-width:680px){.loc{grid-template-columns:1fr 1fr}}
 .seg{display:inline-flex;flex-wrap:wrap;gap:4px;margin-top:14px;padding:4px;border-radius:26px;background:var(--soft)}.seg button{min-height:44px;padding:0 18px;border-radius:22px;font-weight:600;color:var(--dim)}.seg button[aria-pressed=true]{background:var(--ac);color:var(--on)}
-.set section:first-child{margin-top:0}.set .dim{max-width:36em}
+.prefs section:first-child{margin-top:0}.prefs .dim{max-width:36em}
+@media(min-width:900px){.prefs section{display:grid;grid-template:auto 1fr/minmax(0,5fr) minmax(0,7fr);gap:6px 56px;margin:0;padding:30px 0;border-top:1px solid var(--line)}.prefs section:first-child{border:0;padding-top:8px}.prefs section>:nth-child(n+3){grid-area:1/2/span 2;margin:0;align-self:center}.prefs section>.seg{justify-self:start}.prefs section>p{margin:0}.prefs .loc{grid-template-columns:3fr 2fr}.prefs li:last-child{border:0}}
 #p-msg{color:var(--red);font-weight:600;margin-top:12px}#p-msg:empty{display:none}
 dialog{border:0;border-radius:20px;padding:22px;width:min(420px,calc(100vw - 32px));background:var(--bg);color:var(--ink)}dialog::backdrop{background:#0b0d1a99}
 dialog label{display:block;font-weight:600;font-size:14px;margin-top:14px}dialog label>*{margin-top:4px;font-weight:400}.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
