@@ -1,6 +1,8 @@
 // Landscape artwork shared by the login page and the planner
 // sky top, sky low, far hill, middle hill, near hill (light accent), title colour
 const PAL=[['#1d2b53','#f2a68c','#8089b8','#4c5791','#232c58','#fff'],['#34437f','#f7c3b0','#98a3cf','#5f6dac','#2f3d78','#fff'],['#8fb4e2','#fde2c8','#b3bfdc','#7486b4','#3b4c80','#141c38'],['#93cdea','#fdf0cf','#a9c4c2','#6b9a93','#2b615c','#0f2c33'],['#7ccbea','#eaf6df','#a5cba4','#63a270','#22663f','#0c2f2c'],['#ffb775','#ffeebb','#c7b0c9','#8c74bb','#533f98','#33184a'],['#6fc3ea','#fff1c4','#9ccf9a','#4fa07a','#136152','#0b2f3c'],['#f79c86','#ffdfa8','#c99aa8','#94627f','#6b3557','#3a1430'],['#f08c66','#fbd79a','#cf9277','#a85d43','#813318','#3b130a'],['#5f3c6b','#f3a07a','#a9708a','#784a6c','#4f2850','#fff'],['#262f60','#c98aa6','#7b74a6','#514d84','#2e2c5e','#fff'],['#0c1535','#2f7f86','#3e6b86','#27486a','#142a4d','#fff']];
+// one light accent for each month
+const ACD=['#f2a68c','#f7c3b0','#a9c4f0','#93cdea','#8fd6a2','#c9b5ff','#7fd6b8','#ffb3a0','#ffab86','#f3a07a','#dfa0bc','#7fd0cf'];
 let uid=0;
 function scene(m,small){const p=PAL[m],u='s'+uid++,win=[0,1,10,11].includes(m),snow=m<4||m>8,sy=[205,180,150,112,82,150,70,95,130,165,200,0][m];
  let st='';if(win)for(let i=0;i<34;i++)st+=`<circle cx="${(i*197)%800}" cy="${(i*61)%150}" r="${i%3?1.1:1.9}" fill="#fff" opacity=".8"/>`;

@@ -112,7 +112,7 @@ const HEAD = {
   'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'X-Robots-Tag': 'noindex, nofollow', 'Cross-Origin-Opener-Policy': 'same-origin',
 };
 const file = n => readFileSync(join(PUB, n));
-const STATIC = Object.fromEntries([['app.js', 'text/javascript'], ['scene.js', 'text/javascript'], ['login.js', 'text/javascript'], ['theme.js', 'text/javascript'], ['places.js', 'text/javascript'], ['login.css', 'text/css'], ['fonts.css', 'text/css'], ['figtree.woff2', 'font/woff2'], ['familjen.woff2', 'font/woff2'], ['icon-192.png', 'image/png'], ['icon-512.png', 'image/png'], ['manifest.webmanifest', 'application/manifest+json'], ['FONT-LICENSES.txt', 'text/plain']]
+const STATIC = Object.fromEntries([['app.js', 'text/javascript'], ['scene.js', 'text/javascript'], ['login.js', 'text/javascript'], ['theme.js', 'text/javascript'], ['places.js', 'text/javascript'], ['foods.js', 'text/javascript'], ['diet.js', 'text/javascript'], ['meals.js', 'text/javascript'], ['exercises.js', 'text/javascript'], ['gym.js', 'text/javascript'], ['workouts.js', 'text/javascript'], ['chart.js', 'text/javascript'], ['sky.js', 'text/javascript'], ['login.css', 'text/css'], ['fonts.css', 'text/css'], ['figtree.woff2', 'font/woff2'], ['familjen.woff2', 'font/woff2'], ['icon-192.png', 'image/png'], ['icon-512.png', 'image/png'], ['manifest.webmanifest', 'application/manifest+json'], ['FONT-LICENSES.txt', 'text/plain']]
   .map(([n, t]) => ['/' + n, { body: file(n), type: /^text|json/.test(t) ? t + '; charset=utf-8' : t }]));
 const APP = file('index.html'), LOGIN = file('login.html').toString(), REGISTER = file('register.html').toString();
 

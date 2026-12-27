@@ -4,6 +4,9 @@ A private planner website that you run yourself, on your own computer or on a sm
 
 - Year, month and week views, with tasks, repeating events, notes and habits
 - Goals for each quarter, and a "detox" page for swapping bad habits for better ones
+- Meal plans for a week or a month, built around your body, goal and diet, with calories, protein, carbs, fat and fibre counted
+- Exercise programs made for your goal and equipment, or your own, with a log of every set and a hint when to add weight
+- A front page with a live sky: the sun, moon and weather over your city as they are right now
 - Public holidays, daylight hours and current weather for 17 countries
 - Light and dark mode
 - Separate accounts, so family or friends can have their own planner
@@ -11,7 +14,7 @@ A private planner website that you run yourself, on your own computer or on a sm
 
 It needs only [Node.js](https://nodejs.org/) or Docker. There are no other packages to install.
 
-![The year view: a colourful graph of daylight through the year, the current weather, and the months below](docs/screenshots/year.png)
+![The year view: the sky over London in the evening with the current weather, above a colourful hill shaped like the year's daylight](docs/screenshots/year.png)
 
 ## Screenshots
 
@@ -22,6 +25,10 @@ It needs only [Node.js](https://nodejs.org/) or Docker. There are no other packa
 | Goals | Detox |
 |---|---|
 | ![Goals for each quarter of the year, some ticked off](docs/screenshots/goals.png) | ![Habit swaps with a calendar showing the days they were done](docs/screenshots/detox.png) |
+
+| Meals | Exercise |
+|---|---|
+| ![Meals for one day with calories, protein, carbs, fat and fibre against their targets, and a table for the week](docs/screenshots/meals.png) | ![A workout with sets, repetitions and weights to tick off, and the week beside it](docs/screenshots/exercise.png) |
 
 **On a phone:**
 
@@ -210,6 +217,48 @@ planner.example.com {
 
 Open your planner's address in the phone's browser and choose **Add to Home screen**. It is in Chrome's menu on Android and in Safari's share menu on iPhone.
 
+## Meals
+
+1. Open **Meals > My targets**. Enter your height, weight, age, activity and goal, what you don't eat, and how many meals you want. The planner works out your daily calories, protein, carbs, fat and fibre.
+2. Go to **Plan** and choose **Plan this week** or **Plan this month**. Tap a meal to see the ingredients and method, change it or swap it for another. Tick what you have eaten to follow the day against your targets.
+3. **Shopping** adds up the ingredients for the week or month.
+
+Under **My plans** you can write your own plans and meals, save a week from the calendar, and use a plan from any date. Weight and body measurements are logged under **My targets**, and the targets follow your latest weight.
+
+**Import and export:** a plan can be saved as JSON, which any planner can import with everything in it, or as CSV for a spreadsheet. A plan file holds only the meals, never your measurements. To import a plan made elsewhere, save it as CSV with one meal on each line:
+
+```
+day,meal,name,kcal,protein,carbs,fat,fibre,ingredients
+1,breakfast,Skyr with granola,380,28,45,9,5,
+1,dinner,Baked salmon,,,,,,Salmon 150 g; Potatoes 250 g
+```
+
+Only `name` is needed. The day can be a number, a weekday or a date. If the numbers are left out, they are worked out from ingredients the planner knows.
+
+**How the targets are calculated:** energy at rest comes from the Mifflin-St Jeor formula and is multiplied by an activity factor. A goal of losing or gaining adds or removes 7,700 kcal for each kilo. The planner won't plan a very low intake, weight loss for someone underweight, pregnant or breastfeeding, or any targets for people under 18. Everything is an estimate for healthy adults, not medical advice.
+
+Nutrition values are from the U.S. Department of Agriculture's [FoodData Central](https://fdc.nal.usda.gov/) (SR Legacy). Carbs include fibre, as on American labels. European labels leave it out. To add foods or recipes for everyone on your planner, edit `app/public/foods.js` and restart.
+
+## Exercise
+
+1. Open **Exercise > Setup**. Choose your goal, experience, training days, time and equipment, and anything to go easy on, such as your knees.
+2. **Make my program** builds the workouts. Look them over, swap or change any exercise, then put the program on the calendar for up to 16 weeks. It can build up week by week, with every fourth week lighter.
+3. Under **Workouts**, fill in and tick each set. A rest timer starts by itself. When you reach the top of the range in every set, the planner suggests more weight for next time.
+4. **Progress** shows a chart and history for each exercise.
+
+Under **Programs** you can also write your own program from more than 100 exercises or ones you add yourself.
+
+**Import and export** work as for meals, as JSON or CSV. A CSV file has one exercise on each line, and only `exercise` is needed:
+
+```
+day,exercise,sets,reps,weight,rest,notes
+Monday,Barbell back squat,3,5-8,40 kg,2:00,
+Monday,Plank,3,30 s,,45,
+Thursday,Run,1,25 min,,,Easy pace
+```
+
+To add exercises for everyone on your planner, edit `app/public/exercises.js` and restart. The programs are general advice for healthy adults. Ask a doctor first if you have a health condition or an injury.
+
 ## Everyday tasks
 
 Run these in the planner folder. With Node.js, set `DATA_DIR` first, as in step 3 of the installation.
@@ -274,7 +323,7 @@ docker compose restart
 - Each account can store up to 10 MB, so nobody can fill your disk, and has a limit on requests at the same time.
 - The session cookie can't be read by scripts and lasts 30 days from your last visit. Only a hash of it is stored.
 - The Docker container runs without root, with a read-only filesystem and no extra privileges.
-- Entries are **not** encrypted in the database, so anyone with admin access to the machine can read them. If you use Cloudflare, it can technically see the traffic passing through.
+- Entries, including body measurements, are **not** encrypted in the database, so anyone with admin access to the machine can read them. If you use Cloudflare, it can technically see the traffic passing through.
 - There is no two-step sign-in. With Cloudflare, you can add an Access policy in front of the planner as a second lock.
 - The server sends Open-Meteo only the coordinates of the chosen city, never anything about the person asking.
 
